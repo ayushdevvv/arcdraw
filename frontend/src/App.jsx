@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { Layers } from "lucide-react";
 import Home from "./pages/Home.jsx";
 import Workspace from "./pages/Workspace.jsx";
 import EcosystemHub from "./pages/EcosystemHub.jsx";
@@ -32,7 +33,7 @@ export default function App() {
   const boardMatch = roomMatch || legacyBoardMatch;
 
   useEffect(() => {
-    if ((route === "/workspace" || boardMatch || shareMatch) && !session) start();
+    if ((route === "/workspace" || route === "/ecosystem" || boardMatch || shareMatch) && !session) start();
   }, [route, session, start]);
 
   // OAuth providers return to the application root. Restore the route that prompted sign-in.
@@ -139,7 +140,15 @@ export default function App() {
     content = session && isAuthenticated ? (
       <EcosystemHub user={user} onBackWorkspace={() => navigate("/workspace")} onOpenBoard={openBoard} />
     ) : (
-      <div className="editor-loading"><h2>Sign in to open your workspace ecosystem.</h2><p>Projects, team channels and developer settings are connected to your account.</p><button className="primary-button" type="button" onClick={() => openAuth("/ecosystem")}>Sign in to continue</button></div>
+      <div className="gate-screen">
+        <div className="gate-box">
+          <span className="gate-icon"><Layers size={22} strokeWidth={1.7} /></span>
+          <h2>Sign in to open your workspace.</h2>
+          <p>Projects, team channels and developer keys are connected to your account.</p>
+          <button className="primary-button" type="button" onClick={() => openAuth("/ecosystem")}>Sign in to continue</button>
+          <button className="text-button" type="button" onClick={() => navigate("/workspace")}>Back to boards</button>
+        </div>
+      </div>
     );
   } else if (route === "/workspace") {
     content = session ? (

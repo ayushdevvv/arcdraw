@@ -1,0 +1,110 @@
+/* Arcdraw theme refinement. Loaded last so one set of values drives every screen.
+   Rule of the system: strict black and white, hairline borders, small radii, one type scale. */
+:root {
+  --r-sm: 8px;
+  --r: 10px;
+  --r-lg: 14px;
+  --r-xl: 18px;
+  --radius: 10px;
+  --btn-h: 40px;
+  /* Studio, discussion and design panels read these. They were never defined, so panels fell back to browser defaults. */
+  --accent: var(--ink);
+  --accent-soft: var(--bg-muted);
+  --accent-line: var(--line-strong);
+  --muted: var(--text-3);
+  --card-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+}
+html[data-theme="dark"] { --card-shadow: none; }
+
+/* Type */
+body { font-size: 14.5px; letter-spacing: -0.003em; }
+h1, h2, h3, h4 { font-weight: 640; letter-spacing: -0.032em; }
+.kicker, .section-kicker, .quiet-label, .eyebrow, .eco-eyebrow { font-weight: 600; letter-spacing: .02em; }
+
+/* Buttons: one height, one radius, one motion */
+.primary-button, .secondary-button, .text-button, .icon-button, .theme-toggle { border-radius: var(--r); font-weight: 600; }
+.primary-button, .secondary-button { height: var(--btn-h); padding: 0 18px; }
+.primary-button { box-shadow: none; }
+.primary-button:hover:not(:disabled) { transform: none; }
+.primary-button:active:not(:disabled), .secondary-button:active:not(:disabled) { transform: scale(.985); }
+.secondary-button { border-color: var(--line-strong); }
+.icon-button, .theme-toggle { width: 36px; height: 36px; border-radius: var(--r); }
+.hp-big { height: 50px; padding: 0 26px; font-size: 15.5px; }
+.hp-nav-cta, .hp-burger { border-radius: var(--r); }
+.hp-nav-cta { height: 40px; }
+.hp-nav-links button, .hp-nav-slider { border-radius: var(--r); }
+.hp-nav.is-scrolled .hp-nav-inner { border-radius: 16px; }
+.hp-nav.is-collapsed .hp-nav-inner { border-radius: 16px; }
+.hp-menu { border-radius: 16px; }
+.hp-menu button { border-radius: 10px; }
+
+/* Surfaces */
+.menu-panel { border-radius: 14px; padding: 6px; }
+.menu-item { min-height: 38px; border-radius: 9px; }
+.account-modal, .arc-dialog, .project-confirm-dialog, .dialog { border-radius: 16px; }
+.dialog-input, .field-input, .drawer-input, .drawer-field select, .drawer-field textarea { border-radius: var(--r); }
+.drawer { border-radius: 18px; }
+.drawer-icon { border-radius: 12px; }
+.drawer-close { border-radius: 10px; }
+[data-tip]::after { border-radius: 7px; }
+
+/* Landing cards share the app card radius */
+.hp-mock-canvas { border-radius: 20px; }
+.hp-m-title, .hp-m-share, .hp-m-dock, .hp-m-tools { border-radius: 14px; }
+.hp-m-menu, .hp-m-dock span, .hp-m-tools span { border-radius: 10px; }
+.hp-cursor span { border-radius: 7px; }
+.hp-win { border-radius: 12px; }
+
+/* Signed out gate */
+.gate-screen { min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px; background: var(--bg-subtle); }
+.gate-box { display: grid; justify-items: center; gap: 12px; width: min(420px, 100%); padding: 36px 32px 28px; border: 1px solid var(--line-strong); border-radius: 16px; background: var(--surface); text-align: center; box-shadow: var(--float-shadow); }
+.gate-icon { display: grid; place-items: center; width: 48px; height: 48px; margin-bottom: 4px; border-radius: 12px; background: var(--ink); color: var(--on-ink); }
+.gate-box h2 { font-size: 24px; }
+.gate-box p { margin-bottom: 8px; color: var(--text-2); font-size: 14.5px; }
+.gate-box .primary-button { width: 100%; }
+
+/* ---------- Ecosystem hub: same cards, controls and type as the rest of the app ---------- */
+.eco-workspace-card, .eco-stat, .eco-panel, .eco-integration-card, .eco-create-project, .eco-dev-hero, .eco-welcome { border-radius: var(--r-lg); box-shadow: var(--card-shadow); }
+.eco-integration-icon, .eco-dev-hero-icon, .eco-welcome-icon { border-radius: 12px; }
+.eco-main small, .eco-sidebar small { font-size: 12.5px; }
+.eco-eyebrow, .eco-sidebar-label, .eco-brand-tag { font-size: 11px; }
+.eco-page-heading h1 { font-size: clamp(30px, 3.6vw, 44px); letter-spacing: -0.04em; }
+.eco-main select, .eco-main input:not([type="checkbox"]):not([type="radio"]), .eco-main textarea, .eco-sidebar select, .eco-sidebar input {
+  min-height: 38px; padding-inline: 12px; border: 1px solid var(--line-strong); border-radius: var(--r); background-color: var(--surface); color: var(--text); font-size: 13.5px;
+}
+.eco-main select[multiple] { padding: 6px; }
+.eco-main select[multiple] option { padding: 7px 8px; border-radius: 6px; }
+.eco-main select:focus, .eco-main input:focus, .eco-main textarea:focus, .eco-sidebar select:focus, .eco-sidebar input:focus { outline: none; border-color: var(--ink); box-shadow: 0 0 0 3px var(--bg-muted); }
+.eco-primary, .eco-secondary, .eco-quiet-button, .eco-new-project { min-height: 38px; border-radius: var(--r); font-size: 13.5px; font-weight: 600; }
+.eco-tabs button, .eco-tab { border-radius: var(--r); }
+.eco-back, .eco-icon-button { border-radius: var(--r); }
+.eco-main pre { border-radius: var(--r); }
+.eco-count-pill, .eco-status { border-radius: 8px; }
+.eco-tabs button { height: 38px; padding: 0 14px; font-size: 13px; }
+.eco-primary, .eco-secondary { padding: 0 14px; font-size: 13px; }
+.eco-main { font-size: 14px; }
+
+/* ---------- Room editor: strict black and white, one radius family ---------- */
+.room-share { box-shadow: none; height: 42px; padding: 0 18px; border-radius: 12px; font-weight: 650; }
+.room-title, .room-btn, .room-viewonly, .room-sync, .room-status, .room-banner { border-radius: 12px; }
+.room-tools { border-radius: 18px; }
+.room-tool, .room-tool.is-active { border-radius: 12px; }
+.room-dock { border-radius: 18px; }
+.room-dock-btn { border-radius: 12px; }
+.room-topright .room-signin-tab { border-radius: 12px; }
+.room-notes .room-status, .room-status { font-size: 12px; }
+
+/* ---------- Workspace: pills become labels ---------- */
+.wk-search, .wk-user { border-radius: var(--r); }
+.wk-type, .wk-badge { border-radius: 7px; }
+.wk-card { border-radius: var(--r-lg); box-shadow: var(--card-shadow); }
+.wk-card:hover { box-shadow: var(--float-shadow); }
+
+/* ---------- Room panels ---------- */
+.project-view-toggle { display: inline-flex; padding: 3px; gap: 2px; border: 1px solid var(--line); border-radius: var(--r); background: var(--bg-muted); }
+.project-view-toggle button { display: grid; place-items: center; width: 30px; height: 28px; padding: 0; border: 0; border-radius: 7px; background: transparent; color: var(--text-3); }
+.project-view-toggle button:hover { color: var(--text); }
+.project-view-toggle button.active { background: var(--surface); color: var(--text); box-shadow: var(--card-shadow); }
+.project-panel-foot { font: 500 11.5px var(--font); letter-spacing: 0; }
+.project-task-card, .project-milestone-card { box-shadow: var(--card-shadow); border-radius: var(--r-lg); }
+.project-panel-tabs button.active { box-shadow: var(--card-shadow); }

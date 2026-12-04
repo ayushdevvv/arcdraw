@@ -1,6 +1,6 @@
 # Arcdraw
 
-**Current milestone: ArcDraw Workspace Ecosystem v0.16.0, built on the v0.15.5 desktop source.**
+**Current milestone: ArcDraw Workspace Ecosystem v0.16.1. The landing page now presents the web app, the developer platform and the Windows desktop app, and the app interface shares one refined theme (`frontend/src/theme-refine.css`).**
 
 ArcDraw is evolving into an AI-native collaborative workspace. Teams organize workspaces, teams and projects; manage tasks and milestones; keep project documents and conversations beside the work; and use collaborative Boards and Notes as the creative surface. The existing Live/Commit workflow, Yjs synchronization, Socket.IO presence and LangGraph-powered Design Agent remain part of the product rather than being replaced by the ecosystem layer.
 
