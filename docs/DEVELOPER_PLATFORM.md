@@ -2,7 +2,7 @@
 
 Base URL: `https://arcdraw.vercel.app/api/v1/developer/v1`
 
-The Developer API is a workspace-scoped HTTP API authenticated by a scoped ArcDraw API key. Generate a key in **ArcDraw → Projects & tools → Developers**. The full token is displayed once; store it in a trusted backend secret manager.
+The Developer API is a workspace-scoped HTTP API authenticated by a scoped ArcDraw API key. Generate a key in **ArcDraw → Projects → Developer tools (`</>`)**. The full token is displayed once; store it in a trusted backend secret manager.
 
 ## Security requirements
 

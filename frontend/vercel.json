@@ -67,6 +67,18 @@
     {
       "source": "/api/v1/:path*",
       "destination": "https://arcdraw.onrender.com/api/v1/:path*"
+    },
+    {
+      "source": "/developer",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/project",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ]
 }

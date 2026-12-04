@@ -51,7 +51,7 @@ arc.import_figma_selection({
 })
 ```
 
-Create a scoped API key from ArcDraw → Projects & tools → Developers. Store it in environment variables or a secret manager. Never commit it or embed it in browser apps. See the API scope table in the JavaScript SDK README.
+Create a scoped API key from ArcDraw → Projects → Developer tools (`</>`). Store it in environment variables or a secret manager. Never commit it or embed it in browser apps. See the API scope table in the JavaScript SDK README.
 
 
 ## Teams and repository resources

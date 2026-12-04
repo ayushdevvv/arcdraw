@@ -1,4 +1,5 @@
 import DeveloperApiKey from "../models/DeveloperApiKey.model.js";
+import DeveloperSandboxKey from "../models/DeveloperSandboxKey.model.js";
 import Workspace from "../models/Workspace.model.js";
 import { hashToken } from "../utils/crypto.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -7,6 +8,18 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 export const requireDeveloperKey = asyncHandler(async (req, res, next) => {
   const authorization = req.headers.authorization || "";
   const token = authorization.startsWith("Bearer ") ? authorization.slice(7).trim() : "";
+  if (token.startsWith("arc_test_") && token.length >= 32) {
+    const key = await DeveloperSandboxKey.findOne({ tokenHash: hashToken(token), revokedAt: null, expiresAt: { $gt: new Date() } }).select("+tokenHash scopes requestCount");
+    if (!key) throw new ApiError(401, "Sandbox API key is invalid or expired. Generate another key in the Developer Portal.", "API_KEY_INVALID");
+    const updated = await DeveloperSandboxKey.findOneAndUpdate(
+      { _id: key._id, revokedAt: null, expiresAt: { $gt: new Date() }, requestCount: { $lt: 1000 } },
+      { $inc: { requestCount: 1 }, $set: { lastUsedAt: new Date() } },
+      { new: true }
+    ).select("scopes requestCount");
+    if (!updated) throw new ApiError(429, "This sandbox key has reached its 1,000-request limit. Generate a new key or sign in for a production key.", "SANDBOX_KEY_QUOTA_EXCEEDED");
+    req.developer = { mode: "sandbox", keyId: String(key._id), scopes: updated.scopes || ["sandbox:read", "sandbox:write"] };
+    return next();
+  }
   if (!token.startsWith("arc_live_") || token.length < 32) throw new ApiError(401, "A valid ArcDraw developer API key is required.", "API_KEY_REQUIRED");
   const key = await DeveloperApiKey.findOne({ tokenHash: hashToken(token), revokedAt: null, $or: [{ expiresAt: null }, { expiresAt: { $gt: new Date() } }] }).select("+tokenHash workspace user scopes");
   if (!key) throw new ApiError(401, "Developer API key is invalid or expired.", "API_KEY_INVALID");

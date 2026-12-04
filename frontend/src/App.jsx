@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Layers } from "lucide-react";
 import Home from "./pages/Home.jsx";
 import Workspace from "./pages/Workspace.jsx";
 import EcosystemHub from "./pages/EcosystemHub.jsx";
+import DeveloperPortal from "./pages/DeveloperPortal.jsx";
 import RoomEditor from "./features/rooms/RoomEditor.jsx";
 import AccountGateModal from "./components/AccountGateModal.jsx";
 import AuthPage from "./features/auth/AuthPage.jsx";
@@ -33,7 +33,7 @@ export default function App() {
   const boardMatch = roomMatch || legacyBoardMatch;
 
   useEffect(() => {
-    if ((route === "/workspace" || route === "/ecosystem" || boardMatch || shareMatch) && !session) start();
+    if ((route === "/workspace" || route === "/project" || boardMatch || shareMatch) && !session) start();
   }, [route, session, start]);
 
   // OAuth providers return to the application root. Restore the route that prompted sign-in.
@@ -104,6 +104,7 @@ export default function App() {
     start();
     navigate("/workspace");
   };
+  const openDeveloper = () => navigate("/developer");
 
   const openBoard = (id) => navigate(`/room/${encodeURIComponent(id)}`);
   const backToWorkspace = () => navigate("/workspace");
@@ -136,20 +137,20 @@ export default function App() {
         onOpenJoinRequests={() => setJoinInboxOpen(true)}
       />
     ) : <div className="editor-loading">Opening your room…</div>;
-  } else if (route === "/ecosystem") {
-    content = session && isAuthenticated ? (
-      <EcosystemHub user={user} onBackWorkspace={() => navigate("/workspace")} onOpenBoard={openBoard} />
-    ) : (
-      <div className="gate-screen">
-        <div className="gate-box">
-          <span className="gate-icon"><Layers size={22} strokeWidth={1.7} /></span>
-          <h2>Sign in to open your workspace.</h2>
-          <p>Projects, team channels and developer keys are connected to your account.</p>
-          <button className="primary-button" type="button" onClick={() => openAuth("/ecosystem")}>Sign in to continue</button>
-          <button className="text-button" type="button" onClick={() => navigate("/workspace")}>Back to boards</button>
-        </div>
-      </div>
-    );
+  } else if (route === "/developer") {
+    content = <DeveloperPortal onBack={() => navigate("/")} onSignIn={() => openAuth("/developer")} user={user} isAuthenticated={isAuthenticated} />;
+  } else if (route === "/project") {
+    content = isLoading ? <div className="editor-loading">Checking your workspace session…</div> : session ? (
+      <EcosystemHub
+        user={user || { id: "local-guest", name: "You", email: "", avatarUrl: null }}
+        guestId={session.guestId}
+        localMode={!isAuthenticated}
+        onBackWorkspace={() => navigate("/workspace")}
+        onOpenBoard={openBoard}
+        onOpenDeveloper={openDeveloper}
+        onSignIn={() => openAuth("/project")}
+      />
+    ) : <div className="editor-loading">Opening your local workspace…</div>;
   } else if (route === "/workspace") {
     content = session ? (
       <Workspace
@@ -161,11 +162,11 @@ export default function App() {
         user={user}
         joinRequestCount={joinInbox.requests.length}
         onOpenJoinRequests={() => setJoinInboxOpen(true)}
-        onOpenEcosystem={() => navigate("/ecosystem")}
+        onOpenProjects={() => navigate("/project")}
       />
     ) : <div className="editor-loading">Opening your workspace…</div>;
   } else {
-    content = <Home onContinue={openWorkspace} onSignIn={() => openAuth("/workspace")} hasGuestSession={Boolean(session)} user={user} />;
+    content = <Home onContinue={openWorkspace} onSignIn={() => openAuth("/workspace")} onDeveloper={openDeveloper} hasGuestSession={Boolean(session)} user={user} />;
   }
 
   return (

@@ -70,7 +70,7 @@ await arc.resources.importFigmaSelection({
 
 ## API key scopes
 
-Create keys in ArcDraw → Projects & tools → Developers. Keys are shown once. Scope mapping:
+Create keys in ArcDraw → Projects → Developer tools (`</>`). Keys are shown once. Scope mapping:
 
 | Scope | SDK capability |
 |---|---|

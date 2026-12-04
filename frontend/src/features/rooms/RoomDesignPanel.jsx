@@ -146,7 +146,7 @@ export default function RoomDesignPanel({
       <footer className="design-panel-footer">
         <div className="design-auto-layout"><div><strong><WandSparkles size={13} /> Auto layout</strong><span>{selectedCount < 2 ? "Select 2+ objects to arrange" : `${selectedCount} selected objects`}</span></div><label>Gap <input type="number" min="0" max="500" value={layoutGap} onChange={(event) => setLayoutGap(Math.max(0, Math.min(500, Number(event.target.value) || 0)))} disabled={readOnly} /></label></div>
         <div className="design-layout-actions"><button type="button" disabled={readOnly || selectedCount < 2} onClick={() => onAutoLayout("horizontal", layoutGap)}>Arrange horizontally</button><button type="button" disabled={readOnly || selectedCount < 2} onClick={() => onAutoLayout("vertical", layoutGap)}>Arrange vertically</button></div>
-        <p><span /> Design data synced with this room</p>
+        <p><span /> DESIGN DATA SYNCED WITH ROOM</p>
       </footer>
     </aside>
   );

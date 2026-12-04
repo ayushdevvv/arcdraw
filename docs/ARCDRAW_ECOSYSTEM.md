@@ -48,7 +48,7 @@ Workspace member onboarding currently adds an existing ArcDraw account by email.
 
 ## Environment
 
-The ecosystem endpoints use the existing authentication, MongoDB and Socket.IO configuration. No extra API secret is required for regular signed-in use. Developer API keys are generated from ArcDraw → Projects & tools → Developers.
+The ecosystem endpoints use the existing authentication, MongoDB and Socket.IO configuration. No extra API secret is required for regular signed-in use. Developer API keys are generated from ArcDraw → Projects → Developer tools (`</>`).
 
 See `docs/developer-platform/` for API reference and SDK setup.
 

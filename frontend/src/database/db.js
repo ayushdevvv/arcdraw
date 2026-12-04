@@ -42,6 +42,25 @@ class ArcdrawDatabase extends Dexie {
         board.folderId ||= null;
       });
     });
+
+    // Local-first workspace ecosystem. These tables are private to this browser
+    // profile and work without an ArcDraw account or network connection.
+    this.version(6).stores({
+      boards: "id, guestId, cloudId, folderId, title, kind, createdAt, updatedAt, starred",
+      notes: "id, guestId, roomId, title, createdAt, updatedAt, linkedElementId",
+      projectItems: "id, guestId, roomId, kind, status, updatedAt, deletedAt, linkedElementId, linkedNoteId",
+      folders: "id, guestId, name, createdAt, updatedAt",
+      localWorkspaces: "id, slug, name, updatedAt",
+      localProjects: "id, workspaceId, key, status, priority, updatedAt, archivedAt",
+      localTasks: "id, workspaceId, projectId, key, status, priority, assigneeId, dueDate, updatedAt, archivedAt",
+      localMilestones: "id, workspaceId, projectId, sequence, dueDate, updatedAt",
+      localChannels: "id, workspaceId, name, type, updatedAt",
+      localMessages: "id, workspaceId, projectId, channelId, parentId, createdAt",
+      localDocuments: "id, workspaceId, projectId, title, updatedAt, archivedAt",
+      localTeams: "id, workspaceId, name, updatedAt, archivedAt",
+      localActivities: "id, workspaceId, projectId, type, createdAt",
+      localResources: "id, workspaceId, projectId, provider, updatedAt"
+    });
   }
 }
 

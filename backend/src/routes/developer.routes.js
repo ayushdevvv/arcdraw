@@ -1,12 +1,32 @@
 import { Router } from "express";
 import { rateLimit } from "express-rate-limit";
 import { requireDeveloperKey, requireDeveloperScope } from "../middlewares/developer-key.middleware.js";
+import { ApiError } from "../utils/ApiError.js";
 import * as ecosystem from "../controllers/ecosystem.controller.js";
+import * as sandbox from "../controllers/developer-sandbox.controller.js";
 
 const router = Router();
 const developerRateLimit = rateLimit({ windowMs: 60 * 1000, limit: 120, standardHeaders: "draft-8", legacyHeaders: false, message: { success: false, error: { code: "API_RATE_LIMITED", message: "ArcDraw API rate limit exceeded. Retry shortly." } } });
 router.use(developerRateLimit);
 router.use(requireDeveloperKey);
+// Anonymous `arc_test_` keys are permanently restricted to the isolated
+// sandbox namespace. They must never reach a production workspace endpoint,
+// including the unscoped /me route.
+router.use((req, res, next) => {
+  const isSandboxRoute = req.path === "/sandbox" || req.path.startsWith("/sandbox/");
+  if (req.developer?.mode === "sandbox" && !isSandboxRoute) {
+    return next(new ApiError(403, "Sandbox keys can only access /sandbox endpoints. Sign in and create a production key for workspace data.", "SANDBOX_SCOPE_RESTRICTED"));
+  }
+  if (req.developer?.mode !== "sandbox" && isSandboxRoute) {
+    return next(new ApiError(403, "Sandbox endpoints require a temporary arc_test_ key.", "SANDBOX_KEY_REQUIRED"));
+  }
+  return next();
+});
+router.get("/sandbox", requireDeveloperScope("sandbox:read"), sandbox.sandboxOverview);
+router.get("/sandbox/projects", requireDeveloperScope("sandbox:read"), sandbox.sandboxProjects);
+router.post("/sandbox/projects", requireDeveloperScope("sandbox:write"), sandbox.sandboxCreateProject);
+router.get("/sandbox/tasks", requireDeveloperScope("sandbox:read"), sandbox.sandboxTasks);
+router.post("/sandbox/tasks", requireDeveloperScope("sandbox:write"), sandbox.sandboxCreateTask);
 router.get("/me", ecosystem.developerMe);
 router.get("/boards", requireDeveloperScope("projects:read"), ecosystem.developerBoards);
 router.get("/projects", requireDeveloperScope("projects:read"), ecosystem.developerProjects);

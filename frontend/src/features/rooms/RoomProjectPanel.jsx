@@ -302,7 +302,7 @@ export default function RoomProjectPanel({
 
       {confirmDelete && <div className="project-confirm-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setConfirmDelete(null); }}><div className="project-confirm-dialog" role="dialog" aria-modal="true" aria-labelledby="project-delete-title"><h3 id="project-delete-title">Delete this {confirmDelete.kind}?</h3><p>{confirmDelete.kind === "milestone" ? "Tasks linked to this milestone will remain in the room." : "This task will be removed from the room plan."}</p><div><button type="button" onClick={() => setConfirmDelete(null)}>Keep it</button><button type="button" onClick={async () => { await onDelete(confirmDelete.id); setConfirmDelete(null); }}><Trash2 size={13} /> Delete</button></div></div></div>}
 
-      <div className="project-panel-foot"><span className="project-foot-dot" /> {roomKind === "notes" ? "Notes room" : "Board room"} <span>·</span> Project data synced with this room</div>
+      <div className="project-panel-foot"><span className="project-foot-dot" /> {roomKind === "notes" ? "Notes room" : "Board room"} <span>·</span> Project data synced WITH ROOM</div>
     </aside>
   );
 }

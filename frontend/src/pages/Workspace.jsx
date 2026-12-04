@@ -155,7 +155,7 @@ function FolderButton({ folder, active, count, onSelect }) {
   );
 }
 
-export default function Workspace({ guestId, onOpenBoard, onAccountRequired, onBackHome, onSignIn, onSignOut, user, joinRequestCount = 0, onOpenJoinRequests, onOpenEcosystem }) {
+export default function Workspace({ guestId, onOpenBoard, onAccountRequired, onBackHome, onSignIn, onSignOut, user, joinRequestCount = 0, onOpenJoinRequests, onOpenProjects }) {
   const { boards: rooms, loading, error } = useBoards(guestId);
   const folders = useFolders(guestId);
   const noteCounts = useRoomNoteCounts(guestId);
@@ -468,7 +468,7 @@ export default function Workspace({ guestId, onOpenBoard, onAccountRequired, onB
 
         <nav className="wk-nav-group" aria-label="Workspace tools">
           <p className="wk-group-title">Workspace</p>
-          <NavButton active={false} icon={<Boxes size={16} />} label="Projects & tools" onClick={onOpenEcosystem} />
+          <NavButton active={false} icon={<Boxes size={16} />} label="Projects" onClick={onOpenProjects} />
         </nav>
 
         <nav className="wk-nav-group" aria-label="Library">

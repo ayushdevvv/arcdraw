@@ -1,6 +1,13 @@
 # Arcdraw
 
-**Current milestone: ArcDraw Workspace Ecosystem v0.16.1. The landing page now presents the web app, the developer platform and the Windows desktop app, and the app interface shares one refined theme (`frontend/src/theme-refine.css`).**
+## Public project workspace routes
+
+- `/project` is the canonical browser-first Projects workspace.
+- `/ecosystem` remains as a compatibility route and redirects to `/project`.
+- `/developer` is the separate public Developer Portal. From the Projects sidebar, open it using the `</>` Developer tools icon at the bottom-left.
+- Within a project, use **New room** or the **Rooms and boards** panel to create a Board or Notes Room, or attach an existing Room.
+
+**Current milestone: ArcDraw Workspace Ecosystem v0.16.0, built on the v0.15.5 desktop source.**
 
 ArcDraw is evolving into an AI-native collaborative workspace. Teams organize workspaces, teams and projects; manage tasks and milestones; keep project documents and conversations beside the work; and use collaborative Boards and Notes as the creative surface. The existing Live/Commit workflow, Yjs synchronization, Socket.IO presence and LangGraph-powered Design Agent remain part of the product rather than being replaced by the ecosystem layer.
 
@@ -199,3 +206,8 @@ If the owner switches back to live editing, editors who still hold an unsent dra
 ### Mobile browser authentication and OAuth callbacks
 
 Production REST calls are routed through the frontend origin so Chrome does not need third-party cookies for the Render API. For Google and GitHub OAuth, production callback URLs resolve to `CLIENT_URL` and pass through the same Vercel `/api/v1` rewrite. Add `https://<your-vercel-domain>/api/v1/auth/google/callback` and `https://<your-vercel-domain>/api/v1/auth/github/callback` as the exact callback URLs in the provider applications. The OAuth handshake uses a unique short-lived HTTP-only cookie per attempt, so simultaneous tabs do not overwrite one another and OAuth does not need an additional MongoDB state write. Local development callbacks resolve to `API_PUBLIC_URL`. Email/password login uses the same-origin proxy automatically.
+
+
+## Browser-first flow
+
+The application is available without login for local browser work. The project ecosystem stores guest workspaces in Dexie/IndexedDB; shared collaboration and production API keys require an account. Developer documentation and isolated sandbox keys live at `/developer`. See [Browser-first flow](docs/BROWSER_FIRST_FLOW.md) for route, storage, security-boundary, and deployment details.
