@@ -53,8 +53,8 @@ Before publishing, deploy the matching `backend` source to Render and the matchi
 The repository includes `.github/workflows/release-desktop.yml`. Push the completed source to `ayushdevvv/arcdraw`, then create and push a version tag matching the `desktop/package.json` version:
 
 ```powershell
-git tag v0.15.5
-git push origin v0.15.5
+git tag v0.16.0
+git push origin v0.16.0
 ```
 
 GitHub Actions builds the Windows renderer and NSIS installer on `windows-latest`, then publishes `ArcDraw-Setup.exe` and Electron update metadata to the GitHub release using the repository's built-in `GITHUB_TOKEN`.

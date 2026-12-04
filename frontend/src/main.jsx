@@ -13,6 +13,7 @@ import "./styles.css";
 import "./auth.css";
 import "./home.css";
 import "./workspace.css";
+import "./pages/ecosystem.css";
 import "./editor.css";
 import "./polish.css";
 import "./ui-refresh.css";

@@ -8,6 +8,8 @@ import authRoutes from "./routes/auth.routes.js";
 import boardsRoutes from "./routes/boards.routes.js";
 import sharesRoutes from "./routes/shares.routes.js";
 import agentRoutes from "./routes/agent.routes.js";
+import ecosystemRoutes from "./routes/ecosystem.routes.js";
+import developerRoutes from "./routes/developer.routes.js";
 import { enforceAllowedOrigin } from "./middlewares/origin.middleware.js";
 import { notFoundHandler } from "./middlewares/not-found.middleware.js";
 import { errorHandler } from "./middlewares/error.middleware.js";
@@ -26,7 +28,7 @@ app.use(cors({
   },
   credentials: true,
   methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-  allowedHeaders: ["Content-Type", "Authorization", "X-Board-Share-Token"]
+  allowedHeaders: ["Content-Type", "Authorization", "X-Board-Share-Token", "X-ArcDraw-Workspace"]
 }));
 app.use(enforceAllowedOrigin);
 app.use(express.json({ limit: "16mb" }));
@@ -53,6 +55,8 @@ app.use("/api/v1/auth", authRoutes);
 app.use("/api/v1/boards", boardsRoutes);
 app.use("/api/v1/shares", sharesRoutes);
 app.use("/api/v1/agent", agentRoutes);
+app.use("/api/v1/ecosystem", ecosystemRoutes);
+app.use("/api/v1/developer/v1", developerRoutes);
 app.use(notFoundHandler);
 app.use(errorHandler);
 

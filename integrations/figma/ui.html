@@ -1,0 +1,73 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>ArcDraw for Figma</title>
+  <style>
+    :root{font-family:Inter,ui-sans-serif,system-ui,sans-serif;color:#1d1d1f;background:#fff;font-size:12px}*{box-sizing:border-box}body{margin:0;padding:18px}.brand{display:flex;align-items:center;gap:9px;font-size:15px;font-weight:700;letter-spacing:-.4px}.mark{display:grid;place-items:center;width:25px;height:25px;border-radius:8px;background:#151515;color:#fff;font-size:12px}.eyebrow{margin-top:22px;color:#858585;font-size:9px;font-weight:700;letter-spacing:1.1px}.title{margin:7px 0 5px;font-size:21px;letter-spacing:-.8px}.muted{color:#777;line-height:1.55}.card{margin-top:14px;padding:12px;border:1px solid #e9e9e9;border-radius:11px}.row{display:flex;justify-content:space-between;gap:8px}.count{padding:4px 7px;border-radius:99px;background:#f2f2f2;color:#555;font-size:10px}.label{display:block;margin:12px 0 5px;color:#555;font-weight:600}input{width:100%;height:36px;padding:0 10px;border:1px solid #dedede;border-radius:8px;outline:none;font:inherit}input:focus{border-color:#333}button{display:inline-flex;align-items:center;justify-content:center;gap:7px;height:36px;padding:0 12px;border:1px solid #161616;border-radius:8px;background:#161616;color:#fff;font:600 11px inherit;cursor:pointer}button.secondary{border-color:#ddd;background:#fff;color:#333}button:disabled{opacity:.4;cursor:not-allowed}.actions{display:flex;gap:8px;margin-top:12px}.actions button:first-child{flex:1}.node-list{display:grid;gap:6px;margin-top:10px;max-height:145px;overflow:auto}.node{display:flex;justify-content:space-between;gap:8px;padding:7px 8px;border-radius:7px;background:#f7f7f7}.node strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:10px}.node small{color:#888;font-size:9px}.status{min-height:18px;margin-top:10px;color:#777;font-size:10px;line-height:1.5}.status.error{color:#ba4038}.status.success{color:#27734f}.foot{margin-top:16px;padding-top:11px;border-top:1px solid #eee;color:#999;font-size:9px;line-height:1.5}a{color:inherit}
+  </style>
+</head>
+<body>
+  <div class="brand"><span class="mark">A</span> ArcDraw <span style="margin-left:auto;color:#999;font-size:9px;font-weight:500">FIGMA PLUGIN</span></div>
+  <div class="eyebrow">DESIGN HANDOFF</div>
+  <h1 class="title">Send selection to ArcDraw</h1>
+  <p class="muted">Capture selected Figma layers and attach their metadata and SVG previews to an ArcDraw project.</p>
+  <section class="card">
+    <div class="row"><strong>Current selection</strong><span id="count" class="count">Checking…</span></div>
+    <div id="nodes" class="node-list"></div>
+    <div class="label">ArcDraw developer API key</div>
+    <input id="apiKey" type="password" placeholder="arc_live_…" autocomplete="off" />
+    <div class="label">Project ID (optional)</div>
+    <input id="projectId" type="text" placeholder="Attach to a project" />
+    <div class="actions"><button id="importButton" disabled>Send to ArcDraw</button><button id="refreshButton" class="secondary">Refresh</button></div>
+    <div id="status" class="status" role="status">Create an API key in ArcDraw → Projects & tools → Developers.</div>
+  </section>
+  <div class="foot">Only selected layers are sent. SVG previews are stored with the linked resource. The plugin does not request access to your entire Figma file.</div>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let selection = null;
+    let apiKeyLoaded = false;
+    function status(message, kind = "") { $("status").textContent = message; $("status").className = `status ${kind}`; }
+    function post(type, payload = {}) { parent.postMessage({ pluginMessage: { type, ...payload } }, "*"); }
+    function updateSelection(payload) {
+      selection = payload;
+      $("count").textContent = `${payload.count} selected`;
+      $("nodes").innerHTML = "";
+      payload.nodes.forEach((node) => {
+        const row = document.createElement("div"); row.className = "node";
+        const name = document.createElement("strong"); name.textContent = node.name;
+        const type = document.createElement("small"); type.textContent = node.type;
+        row.append(name, type); $("nodes").append(row);
+      });
+      if (!payload.count) status("Select one or more frames or layers in Figma.");
+      $("importButton").disabled = !payload.count || !$("apiKey").value.trim();
+    }
+    window.onmessage = (event) => {
+      const message = event.data.pluginMessage;
+      if (!message) return;
+      if (message.type === "SELECTION") updateSelection(message.payload);
+      if (message.type === "KEY_LOADED") { apiKeyLoaded = true; if (message.apiKey) $("apiKey").value = message.apiKey; $("importButton").disabled = !selection?.count || !$("apiKey").value.trim(); }
+      if (message.type === "KEY_SAVED") status("API key saved securely in Figma plugin storage.", "success");
+    };
+    $("apiKey").addEventListener("change", () => { post("SAVE_KEY", { apiKey: $("apiKey").value.trim() }); $("importButton").disabled = !selection?.count || !$("apiKey").value.trim(); });
+    $("refreshButton").addEventListener("click", () => post("GET_SELECTION"));
+    $("importButton").addEventListener("click", async () => {
+      if (!selection?.count || !$("apiKey").value.trim()) return;
+      const button = $("importButton"); button.disabled = true; button.textContent = "Sending…"; status("Uploading selected layer metadata and SVG previews…");
+      try {
+        const response = await fetch("https://arcdraw.vercel.app/api/v1/developer/v1/figma/import", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", Authorization: `Bearer ${$("apiKey").value.trim()}` },
+          body: JSON.stringify({ projectId: $("projectId").value.trim() || null, fileKey: selection.fileKey, fileName: selection.fileName, pageName: selection.pageName, url: selection.url, selectedNodes: selection.nodes })
+        });
+        const payload = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(payload.error?.message || payload.message || `ArcDraw returned ${response.status}`);
+        status(`Added ${payload.data?.resource?.selectedCount || selection.nodes.length} selected layer(s) to ArcDraw.`, "success");
+      } catch (error) { status(error.message || "Could not send selection.", "error"); }
+      finally { button.disabled = !selection?.count || !$("apiKey").value.trim(); button.textContent = "Send to ArcDraw"; }
+    });
+    post("LOAD_KEY"); post("GET_SELECTION");
+  </script>
+</body>
+</html>

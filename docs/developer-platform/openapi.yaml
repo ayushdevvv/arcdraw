@@ -1,0 +1,488 @@
+openapi: 3.1.0
+info:
+  title: ArcDraw Developer API
+  version: 0.1.0
+  description: Workspace-scoped project, team, task, channel and resource API.
+servers:
+  - url: https://arcdraw.vercel.app/api/v1/developer/v1
+security:
+  - bearerArcDraw: []
+components:
+  securitySchemes:
+    bearerArcDraw:
+      type: http
+      scheme: bearer
+      bearerFormat: ArcDraw API key
+  schemas:
+    Error:
+      type: object
+      properties:
+        success: { type: boolean, const: false }
+        error:
+          type: object
+          properties:
+            code: { type: string }
+            message: { type: string }
+            details: {}
+          required: [code, message]
+      required: [success, error]
+    ProjectInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        description: { type: string, maxLength: 4000 }
+        status: { type: string, enum: [planned, active, on_hold, completed, cancelled] }
+        priority: { type: string, enum: [low, medium, high, urgent] }
+        startDate: { type: [string, 'null'], format: date-time }
+        dueDate: { type: [string, 'null'], format: date-time }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        teamIds: { type: array, maxItems: 50, items: { type: string } }
+    TaskInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 180 }
+        description: { type: string, maxLength: 10000 }
+        status: { type: string, enum: [todo, in_progress, in_review, done, cancelled] }
+        priority: { type: string, enum: [low, medium, high, urgent] }
+        assigneeId: { type: [string, 'null'] }
+        milestoneId: { type: [string, 'null'] }
+        dueDate: { type: [string, 'null'], format: date-time }
+        startDate: { type: [string, 'null'], format: date-time }
+        labels: { type: array, maxItems: 20, items: { type: string, maxLength: 32 } }
+        dependencies: { type: array, maxItems: 50, items: { type: string } }
+    MessageInput:
+      type: object
+      required: [body]
+      properties:
+        body: { type: string, minLength: 1, maxLength: 8000 }
+    ProjectDocumentInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 2, maxLength: 180 }
+        content: { type: string, maxLength: 50000 }
+    ProjectPatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 2, maxLength: 120 }
+        description: { type: string, maxLength: 4000 }
+        status: { type: string, enum: [planned, active, on_hold, completed, cancelled] }
+        priority: { type: string, enum: [low, medium, high, urgent] }
+        startDate: { type: [string, 'null'], format: date-time }
+        dueDate: { type: [string, 'null'], format: date-time }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+        teamIds: { type: array, maxItems: 50, items: { type: string } }
+    ProjectDocumentPatch:
+      type: object
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 2, maxLength: 180 }
+        content: { type: string, maxLength: 50000 }
+    TaskPatch:
+      type: object
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 180 }
+        description: { type: string, maxLength: 10000 }
+        status: { type: string, enum: [todo, in_progress, in_review, done, cancelled] }
+        priority: { type: string, enum: [low, medium, high, urgent] }
+        assigneeId: { type: [string, 'null'] }
+        milestoneId: { type: [string, 'null'] }
+        dueDate: { type: [string, 'null'], format: date-time }
+        labels: { type: array, maxItems: 20, items: { type: string, maxLength: 32 } }
+    TeamInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80 }
+        description: { type: string, maxLength: 500 }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+    TeamPatch:
+      type: object
+      minProperties: 1
+      properties:
+        name: { type: string, minLength: 2, maxLength: 80 }
+        description: { type: string, maxLength: 500 }
+        color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+    TeamMemberInput:
+      type: object
+      required: [email]
+      properties:
+        email: { type: string, format: email }
+        role: { type: string, enum: [lead, member], default: member }
+    ChannelInput:
+      type: object
+      required: [name]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 60, pattern: '^[a-zA-Z0-9][a-zA-Z0-9 _-]*$' }
+        description: { type: string, maxLength: 300 }
+        type: { type: string, enum: [public, private], default: public }
+        memberIds: { type: array, maxItems: 100, items: { type: string } }
+    DirectMessageInput:
+      type: object
+      required: [memberId]
+      properties:
+        memberId: { type: string }
+    MilestoneInput:
+      type: object
+      required: [title]
+      properties:
+        title: { type: string, minLength: 1, maxLength: 140 }
+        description: { type: string, maxLength: 2000 }
+        dueDate: { type: [string, 'null'], format: date-time }
+    MilestonePatch:
+      type: object
+      minProperties: 1
+      properties:
+        title: { type: string, minLength: 1, maxLength: 140 }
+        description: { type: string, maxLength: 2000 }
+        status: { type: string, enum: [upcoming, in_progress, completed, at_risk] }
+        dueDate: { type: [string, 'null'], format: date-time }
+    FigmaImportInput:
+      type: object
+      required: [fileKey, fileName]
+      properties:
+        projectId: { type: [string, 'null'] }
+        fileKey: { type: string, maxLength: 200 }
+        fileName: { type: string, maxLength: 180 }
+        pageName: { type: string, maxLength: 180 }
+        url: { type: string, format: uri }
+        selectedNodes:
+          type: array
+          maxItems: 20
+          items:
+            type: object
+            required: [id, name, type]
+            properties:
+              id: { type: string, maxLength: 200 }
+              name: { type: string, maxLength: 180 }
+              type: { type: string, maxLength: 40 }
+              width: { type: number, minimum: 0 }
+              height: { type: number, minimum: 0 }
+              svg: { type: string, maxLength: 450000 }
+paths:
+  /me:
+    get:
+      operationId: getDeveloperIdentity
+      summary: Get API key owner and workspace
+      responses:
+        '200': { description: Identity and key scopes }
+        '401': { description: Missing or invalid API key, content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+  /projects:
+    get:
+      operationId: listProjects
+      summary: List active workspace projects
+      responses: { '200': { description: Project list } }
+    post:
+      operationId: createProject
+      summary: Create a project
+      x-required-scope: projects:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ProjectInput' } } }
+      responses: { '201': { description: Created project } }
+  /projects/{projectId}:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateProject
+      summary: Update a project
+      x-required-scope: projects:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ProjectPatch' } } }
+      responses: { '200': { description: Updated project } }
+    delete:
+      operationId: archiveProject
+      summary: Archive a project and its active tasks
+      x-required-scope: projects:write
+      responses: { '200': { description: Archive result } }
+  /teams:
+    get:
+      operationId: listTeams
+      summary: List workspace teams
+      x-required-scope: teams:read
+      responses: { '200': { description: Team list } }
+    post:
+      operationId: createTeam
+      summary: Create workspace team
+      x-required-scope: teams:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name]
+              properties:
+                name: { type: string, minLength: 2, maxLength: 80 }
+                description: { type: string, maxLength: 500 }
+                color: { type: string, pattern: '^#[0-9a-fA-F]{6}$' }
+      responses: { '201': { description: Created team } }
+  /teams/{teamId}:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateTeam
+      summary: Update a workspace team
+      x-required-scope: teams:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TeamPatch' } } }
+      responses: { '200': { description: Updated team } }
+  /teams/{teamId}/members:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+    post:
+      operationId: addTeamMember
+      summary: Add an existing workspace member to a team
+      x-required-scope: teams:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TeamMemberInput' } } }
+      responses: { '200': { description: Updated team } }
+  /teams/{teamId}/members/{userId}:
+    parameters:
+      - { name: teamId, in: path, required: true, schema: { type: string } }
+      - { name: userId, in: path, required: true, schema: { type: string } }
+    delete:
+      operationId: removeTeamMember
+      summary: Remove a member from a team
+      x-required-scope: teams:write
+      responses: { '200': { description: Removal result } }
+  /tasks:
+    get:
+      operationId: listTasks
+      summary: List active tasks across projects
+      x-required-scope: tasks:read
+      parameters:
+        - { name: projectId, in: query, schema: { type: string } }
+        - { name: status, in: query, schema: { type: string, enum: [todo, in_progress, in_review, done, cancelled] } }
+      responses: { '200': { description: Task list } }
+  /boards:
+    get:
+      operationId: listLinkableBoards
+      summary: List cloud Rooms accessible to the API key owner
+      security: [{ bearerAuth: [] }]
+      responses:
+        '200':
+          description: Accessible ArcDraw cloud Rooms
+  /projects/{projectId}/boards:
+    get:
+      operationId: listProjectBoards
+      summary: List Rooms linked to a project and accessible to the API key owner
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: projectId
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Linked Rooms }
+    post:
+      operationId: linkProjectBoard
+      summary: Link an accessible ArcDraw Room to a project
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: projectId
+          required: true
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [boardId]
+              properties:
+                boardId: { type: string }
+      responses:
+        '200': { description: Room linked }
+  /projects/{projectId}/boards/{boardId}:
+    delete:
+      operationId: unlinkProjectBoard
+      summary: Remove a Room link from a project
+      security: [{ bearerAuth: [] }]
+      parameters:
+        - in: path
+          name: projectId
+          required: true
+          schema: { type: string }
+        - in: path
+          name: boardId
+          required: true
+          schema: { type: string }
+      responses:
+        '200': { description: Room unlinked }
+  /projects/{projectId}/tasks:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listProjectTasks
+      summary: List tasks in one project
+      x-required-scope: tasks:read
+      responses: { '200': { description: Project task list } }
+    post:
+      operationId: createTask
+      summary: Create a project task
+      x-required-scope: tasks:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TaskInput' } } }
+      responses: { '201': { description: Created task } }
+  /projects/{projectId}/documents:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listProjectDocuments
+      summary: List project documents
+      x-required-scope: documents:read
+      responses: { '200': { description: Project documents } }
+    post:
+      operationId: createProjectDocument
+      summary: Create project document
+      x-required-scope: documents:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ProjectDocumentInput' } } }
+      responses: { '201': { description: Created document } }
+  /documents/{documentId}:
+    parameters:
+      - { name: documentId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateProjectDocument
+      summary: Update a project document
+      x-required-scope: documents:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ProjectDocumentPatch' } } }
+      responses: { '200': { description: Updated document } }
+    delete:
+      operationId: archiveProjectDocument
+      summary: Archive a project document
+      x-required-scope: documents:write
+      responses: { '200': { description: Archive result } }
+  /projects/{projectId}/milestones:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listProjectMilestones
+      summary: List project milestones
+      x-required-scope: projects:read
+      responses: { '200': { description: Milestone list } }
+    post:
+      operationId: createProjectMilestone
+      summary: Create project milestone
+      x-required-scope: projects:write
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MilestoneInput'
+      responses: { '201': { description: Created milestone } }
+  /projects/{projectId}/milestones/{milestoneId}:
+    parameters:
+      - { name: projectId, in: path, required: true, schema: { type: string } }
+      - { name: milestoneId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateProjectMilestone
+      summary: Update a project milestone
+      x-required-scope: projects:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/MilestonePatch' } } }
+      responses: { '200': { description: Updated milestone } }
+  /tasks/{taskId}:
+    parameters:
+      - { name: taskId, in: path, required: true, schema: { type: string } }
+    patch:
+      operationId: updateTask
+      summary: Update a task
+      x-required-scope: tasks:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/TaskPatch' } } }
+      responses: { '200': { description: Updated task } }
+    delete:
+      operationId: archiveTask
+      summary: Archive a task
+      x-required-scope: tasks:write
+      responses: { '200': { description: Archive result } }
+  /channels:
+    get:
+      operationId: listChannels
+      summary: List channels accessible to API key owner
+      x-required-scope: messages:read
+      responses: { '200': { description: Channel list } }
+    post:
+      operationId: createChannel
+      summary: Create a workspace channel
+      x-required-scope: messages:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/ChannelInput' } } }
+      responses: { '201': { description: Created channel } }
+  /channels/direct:
+    post:
+      operationId: createDirectMessage
+      summary: Open or create a direct message with a workspace member
+      x-required-scope: messages:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/DirectMessageInput' } } }
+      responses: { '200': { description: Direct conversation } }
+  /channels/{channelId}/messages:
+    parameters:
+      - { name: channelId, in: path, required: true, schema: { type: string } }
+    get:
+      operationId: listChannelMessages
+      summary: List recent channel messages
+      x-required-scope: messages:read
+      responses: { '200': { description: Message list } }
+    post:
+      operationId: sendChannelMessage
+      summary: Send a channel message
+      x-required-scope: messages:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/MessageInput' } } }
+      responses: { '201': { description: Created message } }
+  /activity:
+    get:
+      operationId: listActivity
+      summary: List workspace activity
+      x-required-scope: projects:read
+      parameters:
+        - { name: projectId, in: query, schema: { type: string } }
+      responses: { '200': { description: Activity list } }
+  /resources:
+    get:
+      operationId: listResources
+      summary: List linked resources
+      x-required-scope: resources:read
+      parameters:
+        - { name: projectId, in: query, schema: { type: string } }
+      responses: { '200': { description: Resource list } }
+  /resources/github:
+    post:
+      operationId: linkPublicGitHubRepository
+      summary: Link public GitHub repository metadata
+      x-required-scope: resources:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { type: object, required: [url], properties: { url: { type: string, format: uri }, projectId: { type: [string, 'null'] }, title: { type: string, maxLength: 180 } } } } }
+      responses: { '201': { description: Linked public repository resource } }
+  /figma/import:
+    post:
+      operationId: importFigmaSelection
+      summary: Import selected Figma node metadata and SVG previews
+      x-required-scope: resources:write
+      requestBody:
+        required: true
+        content: { application/json: { schema: { $ref: '#/components/schemas/FigmaImportInput' } } }
+      responses: { '201': { description: Imported selection resource } }

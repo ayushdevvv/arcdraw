@@ -10,3 +10,9 @@ node_modules/
 Thumbs.db
 *.tmp
 *.vault
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+*.whl

@@ -2,7 +2,7 @@ import { toast } from "../components/toast/toastStore.js";
 import { friendlyError } from "../utils/errors.js";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  CloudUpload, Copy, Folder, FolderPlus, LayoutGrid, LogIn, LogOut,
+  CloudUpload, Copy, Folder, FolderPlus, LayoutGrid, LogIn, LogOut, Boxes,
   MoreHorizontal, NotebookPen, PanelsTopLeft, Pencil, Plus, Search, Settings2, Star,
   Trash2, Upload, X, ChevronsUpDown, FolderInput, Inbox
 } from "lucide-react";
@@ -155,7 +155,7 @@ function FolderButton({ folder, active, count, onSelect }) {
   );
 }
 
-export default function Workspace({ guestId, onOpenBoard, onAccountRequired, onBackHome, onSignIn, onSignOut, user, joinRequestCount = 0, onOpenJoinRequests }) {
+export default function Workspace({ guestId, onOpenBoard, onAccountRequired, onBackHome, onSignIn, onSignOut, user, joinRequestCount = 0, onOpenJoinRequests, onOpenEcosystem }) {
   const { boards: rooms, loading, error } = useBoards(guestId);
   const folders = useFolders(guestId);
   const noteCounts = useRoomNoteCounts(guestId);
@@ -465,6 +465,11 @@ export default function Workspace({ guestId, onOpenBoard, onAccountRequired, onB
         <button className="brand-lockup wk-brand" type="button" onClick={onBackHome}><ArcMark /><span>arcdraw</span></button>
         <Menu renderTrigger={renderCreate} items={createItems} align="start" width={232} label="Create" />
         <input ref={importInput} className="visually-hidden" type="file" accept=".excalidraw,.json,application/json" onChange={handleImport} />
+
+        <nav className="wk-nav-group" aria-label="Workspace tools">
+          <p className="wk-group-title">Workspace</p>
+          <NavButton active={false} icon={<Boxes size={16} />} label="Projects & tools" onClick={onOpenEcosystem} />
+        </nav>
 
         <nav className="wk-nav-group" aria-label="Library">
           <p className="wk-group-title">Library</p>

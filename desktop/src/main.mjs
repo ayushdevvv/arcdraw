@@ -137,7 +137,7 @@ async function refreshDesktopSession() {
 
 function safeRequestHeaders(request) {
   const headers = new Headers();
-  const allowed = ["accept", "content-type", "x-board-share-token", "if-none-match", "if-modified-since"];
+  const allowed = ["accept", "content-type", "x-board-share-token", "x-arcdraw-workspace", "if-none-match", "if-modified-since"];
   for (const key of allowed) {
     const value = request.headers[key];
     if (typeof value === "string") headers.set(key, value);

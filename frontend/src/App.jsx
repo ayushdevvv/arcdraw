@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import Home from "./pages/Home.jsx";
 import Workspace from "./pages/Workspace.jsx";
+import EcosystemHub from "./pages/EcosystemHub.jsx";
 import RoomEditor from "./features/rooms/RoomEditor.jsx";
 import AccountGateModal from "./components/AccountGateModal.jsx";
 import AuthPage from "./features/auth/AuthPage.jsx";
@@ -134,6 +135,12 @@ export default function App() {
         onOpenJoinRequests={() => setJoinInboxOpen(true)}
       />
     ) : <div className="editor-loading">Opening your room…</div>;
+  } else if (route === "/ecosystem") {
+    content = session && isAuthenticated ? (
+      <EcosystemHub user={user} onBackWorkspace={() => navigate("/workspace")} onOpenBoard={openBoard} />
+    ) : (
+      <div className="editor-loading"><h2>Sign in to open your workspace ecosystem.</h2><p>Projects, team channels and developer settings are connected to your account.</p><button className="primary-button" type="button" onClick={() => openAuth("/ecosystem")}>Sign in to continue</button></div>
+    );
   } else if (route === "/workspace") {
     content = session ? (
       <Workspace
@@ -145,6 +152,7 @@ export default function App() {
         user={user}
         joinRequestCount={joinInbox.requests.length}
         onOpenJoinRequests={() => setJoinInboxOpen(true)}
+        onOpenEcosystem={() => navigate("/ecosystem")}
       />
     ) : <div className="editor-loading">Opening your workspace…</div>;
   } else {

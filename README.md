@@ -1,8 +1,10 @@
 # Arcdraw
 
-**Current milestone: ArcDraw web workspace v0.15.4 with Electron desktop v0.15.5.**
+**Current milestone: ArcDraw Workspace Ecosystem v0.16.0, built on the v0.15.5 desktop source.**
 
-Arcdraw is a local-first visual workspace in development: create a Board room for a dedicated shared canvas or a Notes room for a dedicated writing workspace, organize rooms into folders, plan work with Kanban/tasks/milestones, and use the LangGraph-powered Design Agent to turn prompts into editable canvas compositions. Boards and Notes open as separate full-workspace experiences, while both retain the same cloud sharing, live collaboration and Git-inspired checkpoints.
+ArcDraw is evolving into an AI-native collaborative workspace. Teams organize workspaces, teams and projects; manage tasks and milestones; keep project documents and conversations beside the work; and use collaborative Boards and Notes as the creative surface. The existing Live/Commit workflow, Yjs synchronization, Socket.IO presence and LangGraph-powered Design Agent remain part of the product rather than being replaced by the ecosystem layer.
+
+This release adds a workspace/project system, teams, project execution, project documents, workspace channels and direct messages, activity streams, linked design/repository resources, a Figma selection-import plugin, and scoped Developer API packages for TypeScript, React and Python. The goal is to connect project planning, design, communication and execution around one shared project context.
 
 The repository contains three **independent app packages**:
 
@@ -96,6 +98,20 @@ Google/GitHub OAuth and Brevo email delivery are optional for local development.
 - ArcDraw Design Agent: LangGraph-powered natural-language-to-canvas generation using Groq `openai/gpt-oss-120b`. It creates a validated preview made from editable native canvas objects; users approve before applying it. Progress is streamed to the panel, and the resulting scene uses the existing local-save and Yjs sync flow. Provider keys stay on the server.
 - Same-Wi-Fi LAN-hosted collaboration setup using the existing Express + Socket.IO service. See [`docs/lan-collaboration.md`](docs/lan-collaboration.md).
 
+## ArcDraw Workspace Ecosystem
+
+The ecosystem is a modular extension of the existing product rather than a second application:
+
+- **Workspaces and teams:** create multiple workspaces, add existing ArcDraw accounts, organize them into teams, and assign teams to projects. Workspace roles are owner, admin, member and guest.
+- **Project portfolio:** each project has a stable key, owner, status, priority, dates, team assignments, linked resources, tasks, milestones, documents, conversations and an activity feed.
+- **Execution:** tasks support status, priority, assignee, labels, due dates, milestones and task dependencies. Project milestones support dates and delivery states. Workspace-wide task views summarize active project work.
+- **Communication:** public/private workspace channels, direct conversations, project discussions and threaded message replies use the authenticated Socket.IO user channel for live delivery.
+- **Project knowledge:** Markdown/plain-text project documents keep briefs and specs beside tasks and designs.
+- **Integrations:** the Figma development plugin imports selected layer metadata and bounded SVG previews. GitHub currently links public repository context; private OAuth and webhook synchronization are not included.
+- **Developer platform:** scoped API keys power the versioned Developer API, `@arcdraw/sdk`, `@arcdraw/react`, and the Python distribution `arcdraw-workspace-sdk` (Python import: `arcdraw`). Package source, tests and OIDC publishing workflows are included. Packages are not published until npm/PyPI names and trusted-publisher configuration are verified.
+
+See [`docs/ARCDRAW_ECOSYSTEM.md`](docs/ARCDRAW_ECOSYSTEM.md), [`docs/ARCDRAW_ECOSYSTEM_BLUEPRINT.md`](docs/ARCDRAW_ECOSYSTEM_BLUEPRINT.md), [`docs/ECOSYSTEM_RELEASE_NOTES.md`](docs/ECOSYSTEM_RELEASE_NOTES.md), [`docs/DEVELOPER_PLATFORM.md`](docs/DEVELOPER_PLATFORM.md), and [`docs/developer-platform/openapi.yaml`](docs/developer-platform/openapi.yaml). The Figma plugin setup is in [`integrations/figma/README.md`](integrations/figma/README.md).
+
 ## Collaboration setup and testing
 
 Read [`docs/collaboration.md`](docs/collaboration.md) for architecture, chat/comments behavior, API routes, a two-account/two-browser test and known limitations. Use [`docs/web-stability-checklist.md`](docs/web-stability-checklist.md) for the recommended release test sequence. Read [`docs/project-management.md`](docs/project-management.md), [`docs/design-studio.md`](docs/design-studio.md), [`docs/agent.md`](docs/agent.md), and [`docs/mega-roadmap.md`](docs/mega-roadmap.md) for the updated MEGA scope and feature boundaries.
@@ -124,7 +140,13 @@ arcdraw/
 │   ├── src/                  # Main process and preload bridge
 │   ├── assets/               # Windows application icon
 │   └── scripts/              # Windows build helper
-├── .github/workflows/        # Tagged Windows installer release workflow
+├── .github/workflows/        # Desktop release and npm/PyPI trusted-publish workflows
+├── integrations/
+│   └── figma/                # Figma selection-import plugin
+├── packages/
+│   ├── sdk/                  # TypeScript/JavaScript Developer SDK
+│   ├── react-sdk/            # React hooks and provider
+│   └── python-sdk/           # Python Developer SDK
 ├── backend/                 # Independent Express/MongoDB project
 │   ├── src/
 │   │   ├── config/
@@ -151,7 +173,7 @@ arcdraw/
 - Same-element concurrent canvas edits are whole-element last-writer-wins, not property-level merges. Component master records are updated per component; independent component records/tokens no longer share one global serialized blob.
 - Folder organization is currently local to a browser; it is not a cloud team folder hierarchy.
 - Design Agent calls send the prompt and up to 12 selected object summaries to the configured Groq-compatible AI provider. The provider key remains server-side. Review third-party provider data terms before sending confidential room content.
-- The web app remains available at the normal Vercel URL. The Electron desktop app bundles the same React renderer and serves it from a stable local origin so IndexedDB, Dexie and Yjs data survive restarts and remain available offline after a room has been downloaded once.
+- The web app remains available at the normal Vercel URL. Workspace/project metadata, messages and task updates are server-backed and require network access; the pre-existing local-first board and notes persistence remains separate. The Electron desktop app bundles the same React renderer and serves it from a stable local origin so IndexedDB, Dexie and Yjs data survive restarts and remain available offline after a room has been downloaded once.
 - Desktop REST traffic is proxied through the Electron main process to the Vercel API origin. The main process stores access/refresh credentials with Electron `safeStorage`; tokens are not exposed to renderer storage. Google and GitHub sign-in use the system browser and a one-time desktop handoff code.
 - The desktop account workspace first caches the cloud room index. Each room's complete scene is downloaded when first opened, not in bulk during sign-in. After that download, canvas edits, notes and project items persist locally. Yjs full-state sync is retried after reconnection. Presence, messaging, invitations, commits, the Design Agent and other server-dependent features still require a network connection.
 - Browser-only guest rooms on another device are not automatically copied into desktop. Sync them to the cloud from the web workspace first, then sign in to desktop.

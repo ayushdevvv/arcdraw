@@ -1,4 +1,3 @@
-
 name: Build and publish ArcDraw Desktop
 
 on:
@@ -31,11 +30,9 @@ jobs:
         shell: pwsh
         run: |
           $version = (Get-Content desktop/package.json -Raw | ConvertFrom-Json).version
-
           if ($env:GITHUB_REF_TYPE -eq "tag" -and $env:GITHUB_REF_NAME -ne "v$version") {
-            throw "Tag $env:GITHUB_REF_NAME does not match desktop version v$version"
+            throw "Tag $env:GITHUB_REF_NAME does not match desktop/package.json version v$version"
           }
-
           Write-Host "Desktop version: $version"
 
       - name: Install frontend dependencies
@@ -58,7 +55,6 @@ jobs:
         shell: pwsh
         run: |
           $dist = (Resolve-Path "desktop/dist").Path
-
           $installer = Get-ChildItem $dist -Filter "*.exe" -File |
             Where-Object { $_.Name -notmatch "uninstaller" } |
             Sort-Object LastWriteTime -Descending |
@@ -69,15 +65,10 @@ jobs:
           }
 
           $target = Join-Path $dist "ArcDraw-Setup.exe"
-
           $sourcePath = [System.IO.Path]::GetFullPath($installer.FullName)
           $targetPath = [System.IO.Path]::GetFullPath($target)
 
-          if (-not [string]::Equals(
-            $sourcePath,
-            $targetPath,
-            [System.StringComparison]::OrdinalIgnoreCase
-          )) {
+          if (-not [string]::Equals($sourcePath, $targetPath, [System.StringComparison]::OrdinalIgnoreCase)) {
             Copy-Item $sourcePath $targetPath -Force
           }
 
