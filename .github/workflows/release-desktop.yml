@@ -49,7 +49,7 @@ jobs:
 
       - name: Build Windows installer
         working-directory: desktop
-        run: npx electron-builder --win nsis --x64 --publish never
+        run: npx electron-builder --win nsis --x64 --publish=never
 
       - name: Find and normalize installer
         shell: pwsh
