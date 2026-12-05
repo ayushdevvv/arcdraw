@@ -22,6 +22,7 @@ import RoomNotesPanel from "../notes/RoomNotesPanel.jsx";
 import RoomProjectPanel from "./RoomProjectPanel.jsx";
 import RoomAgentPanel from "./RoomAgentPanel.jsx";
 import RoomVoicePanel from "./RoomVoicePanel.jsx";
+import { preloadRoomVoiceEngines } from "../../services/roomVoiceRuntime.js";
 import RoomDesignPanel from "./RoomDesignPanel.jsx";
 import ThemeToggle from "../../components/ThemeToggle.jsx";
 import { useTheme } from "../../theme/ThemeContext.jsx";
@@ -129,6 +130,30 @@ export default function RoomEditor({ guestId, boardId, shareToken = null, onBack
   const [isPhone, setIsPhone] = useState(function () { return typeof window !== "undefined" && window.matchMedia("(max-width: 599px)").matches; });
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
+  // Warm local ASR and TTS in the background as soon as a Board is loaded.
+  // This does not block the canvas or prompt for microphone permission.
+  useEffect(() => {
+    if (!board || board.kind === "notes") return undefined;
+    let cancelled = false;
+    let idleId = null;
+    let timerId = null;
+    const warm = () => {
+      if (cancelled) return;
+      void preloadRoomVoiceEngines().catch((error) => {
+        console.warn("[ArcDraw] Voice warm-up will retry when Voice Agent is opened:", error?.message || error);
+      });
+    };
+    if (typeof window.requestIdleCallback === "function") {
+      idleId = window.requestIdleCallback(warm, { timeout: 1600 });
+    } else {
+      timerId = window.setTimeout(warm, 450);
+    }
+    return () => {
+      cancelled = true;
+      if (idleId !== null && typeof window.cancelIdleCallback === "function") window.cancelIdleCallback(idleId);
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [board?.id, board?.kind]);
   useEffect(function () {
     const query = window.matchMedia("(max-width: 599px)");
     function sync() { setIsPhone(query.matches); }

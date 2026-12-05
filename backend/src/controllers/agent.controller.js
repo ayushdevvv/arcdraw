@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ApiError } from "../utils/ApiError.js";
-import { generateRoomDesign } from "../agent/agent.service.js";
+import { generateRoomDesign, replyToVoiceMessage } from "../agent/agent.service.js";
 
 const requestSchema = z.object({
   prompt: z.string().trim().min(8).max(2000),
@@ -74,5 +74,41 @@ export async function generateAgentDesign(req, res) {
     req.removeListener("aborted", abortGeneration);
     res.removeListener("close", abortGeneration);
     if (!res.writableEnded && !res.destroyed) res.end();
+  }
+}
+
+
+const voiceRequestSchema = z.object({
+  message: z.string().trim().min(1).max(1600),
+  roomContext: z.object({
+    title: z.string().max(120).optional(),
+    kind: z.enum(["board", "notes"]).optional(),
+    elementCount: z.number().int().min(0).max(500).optional(),
+    selected: z.array(z.object({ type: z.string().max(30).optional(), text: z.string().max(180).optional(), name: z.string().max(180).optional() })).max(12).optional(),
+    overview: z.array(z.object({ type: z.string().max(30).optional(), text: z.string().max(120).optional(), name: z.string().max(120).optional() })).max(45).optional()
+  }).optional().default({}),
+  conversation: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(500) })).max(8).optional().default([])
+});
+
+export async function answerVoiceAgent(req, res) {
+  const parsed = voiceRequestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    const error = new ApiError(400, "Send a voice message between 1 and 1,600 characters.", "VOICE_MESSAGE_INVALID", parsed.error.flatten());
+    return res.status(error.statusCode || 400).json({ success: false, error: { code: error.code, message: error.message, details: error.details } });
+  }
+  const controller = new AbortController();
+  const abort = () => { if (!controller.signal.aborted) controller.abort(); };
+  req.once("aborted", abort);
+  res.once("close", abort);
+  try {
+    const data = await replyToVoiceMessage({ ...parsed.data, signal: controller.signal });
+    if (!res.destroyed && !res.writableEnded) res.json({ success: true, data });
+  } catch (error) {
+    if (res.destroyed || res.writableEnded) return;
+    const status = Number(error?.statusCode) || 500;
+    res.status(status).json({ success: false, error: { code: error?.code || "VOICE_AGENT_FAILED", message: error?.message || "ArcDraw Voice Agent could not answer." } });
+  } finally {
+    req.removeListener("aborted", abort);
+    res.removeListener("close", abort);
   }
 }

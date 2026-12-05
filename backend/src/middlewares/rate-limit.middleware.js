@@ -48,3 +48,12 @@ export const agentRateLimiter = rateLimit({
   windowMs: 10 * 60 * 1000,
   limit: 8
 });
+
+
+// The conversational Voice Agent is used more frequently than full design generation,
+// but each turn still consumes provider tokens. Keep a separate, practical limit.
+export const voiceRateLimiter = rateLimit({
+  ...common,
+  windowMs: 10 * 60 * 1000,
+  limit: 36
+});

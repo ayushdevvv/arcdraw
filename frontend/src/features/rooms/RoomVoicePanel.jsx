@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUp, AudioLines, Check, Download, LayoutDashboard, LoaderCircle, LogIn, Mic, MicOff, Pause, Presentation, Smartphone, Sparkles, StickyNote, User, Volume2, VolumeX, X } from "lucide-react";
 import { generateRoomDesign } from "../../services/agentService.js";
+import { askVoiceAssistant } from "../../services/voiceAssistantService.js";
+import { getRoomVoiceASR, getRoomVoiceTTS, getRoomVoiceRuntimeStatus } from "../../services/roomVoiceRuntime.js";
 import "./room-agent.css";
 import "./room-voice.css";
 
@@ -19,9 +21,64 @@ const VOICE_IDEAS = [
   { id: "board", label: "Brainstorm", icon: StickyNote, prompt: "Create a brainstorm board with grouped sticky notes, priorities and connecting arrows." }
 ];
 
-const ASR_MODEL_URL = "https://huggingface.co/deeeed/sherpa-voice-models/resolve/main/asr";
-const SHERPA_WASM_BASE = "https://cdn.jsdelivr.net/npm/@siteed/sherpa-onnx.rn@2.0.2/wasm/";
-const KOKORO_MODEL_ID = "onnx-community/Kokoro-82M-v1.0-ONNX";
+
+function isCanvasChangeRequest(value) {
+  const text = String(value || "").trim().toLowerCase().replace(/[’]/g, "'");
+  if (!text) return false;
+  // Question phrasing is intentionally kept out of the design route unless it
+  // contains a direct imperative, so "how do I add a note?" stays conversational.
+  if (/^(?:what|why|how|where|when|who|which|explain|tell me|help me understand|do you know|is there|does|can i|how do i|can you explain|could you explain)\b/.test(text)) return false;
+  const appObjectRequest = /\b(?:new (?:board|room|project|workspace|team|task|channel)|workspaces?|projects?|teams?|tasks?|channels?|rooms?|folders?|share links?|api keys?)\b/.test(text);
+  const visualObject = /\b(?:canvas|sticky notes?|shapes?|elements?|wireframes?|dashboards?|landing pages?|mobile apps?|websites?|diagrams?|posters?|presentations?|mockups?|logos?|icons?|charts?|layouts?|designs?|components?|cards?|frames?|buttons?|screens?|mind maps?)\b/.test(text);
+  if (appObjectRequest && !visualObject) return false;
+  const directAction = /^(?:(?:hey\s+)?arcdraw[,:]?\s+|please\s+|could you\s+|can you\s+|would you\s+|can we\s+|could we\s+|would we\s+|i want you to\s+|i'd like you to\s+|let's\s+|lets\s+)*(create|draw|design|build|generate|sketch|add|insert|place|put|move|resize|reposition|edit|change|update|remove|delete|erase|group|ungroup|align|connect|duplicate|copy|arrange|make|turn|convert|redesign|colour|color|rotate|flip|crop)\b/;
+  if (directAction.test(text)) return true;
+  if (/^(?:can|could|would) you (?:please )?(?:help me )?(?:create|draw|design|build|generate|make|add|change|move|resize|edit|remove|delete|redesign)\b/.test(text)) return true;
+  if (/^(?:help me|i want|i need|i'd like|i would like)\b.*\b(?:create|draw|design|build|generate|make|add|insert|change|update|redesign)\b/.test(text)) return true;
+  if (/^(?:i want|i need|i'd like|i would like|can we|could we|let's|lets|make me|draw me|create me)\b.*\b(?:dashboard|landing page|mobile app|website|wireframe|flowchart|diagram|poster|presentation|mockup|kanban|layout|interface|ui|screen|mind map|sidebar|navbar|header|footer|card|chart|button|menu|form|logo|icon|illustration|brand identity|design system)\b/.test(text)) return true;
+  return /\b(?:make|change|update|move|resize|recolor|recolour|delete|remove|add|create|draw|design|build|align|group|ungroup)\b.*\b(?:selected|canvas|board|this card|this shape|this text|these objects|the layout|the design|the sidebar|the header|the background)\b/.test(text);
+}
+
+function getInstantReply(value) {
+  const text = String(value || "").trim().toLowerCase().replace(/[.!?,]+$/g, "");
+  if (/^(hello|hello there)( arcdraw)?$/.test(text)) {
+    return "Hello! I'm here. Ask me about ArcDraw or this Board, or tell me what you'd like to create.";
+  }
+  if (/^(hi|hey|hiya|hi there|hey there)( arcdraw)?$/.test(text)) {
+    return "Hey! I'm here. Ask me about ArcDraw or this Board, or tell me what you'd like to create.";
+  }
+  if (/^good morning$/.test(text)) return "Good morning! I'm here. What are we working on today?";
+  if (/^good afternoon$/.test(text)) return "Good afternoon! What would you like to work on?";
+  if (/^good evening$/.test(text)) return "Good evening! Ready when you are.";
+  if (/^(thanks|thank you|thx|ty)$/.test(text)) return "You're welcome. What should we work on next?";
+  if (/^(good|great|okay|ok|awesome)$/.test(text)) return "Sounds good. What would you like to do next?";
+  return "";
+}
+
+function splitSpeechIntoChunks(value, maxLength = 105) {
+  const normalized = String(value || "").replace(/```[\s\S]*?```/g, "Code is available in the conversation.").replace(/\s+/g, " ").trim();
+  if (!normalized) return [];
+  const sentences = normalized.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [normalized];
+  const chunks = [];
+  let current = "";
+  for (const sentence of sentences) {
+    const clean = sentence.trim();
+    if (!clean) continue;
+    if (clean.length > maxLength) {
+      if (current) { chunks.push(current); current = ""; }
+      for (let index = 0; index < clean.length; index += maxLength) chunks.push(clean.slice(index, index + maxLength));
+      continue;
+    }
+    if (current && `${current} ${clean}`.length > maxLength) {
+      chunks.push(current);
+      current = clean;
+    } else {
+      current = current ? `${current} ${clean}` : clean;
+    }
+  }
+  if (current) chunks.push(current);
+  return chunks.slice(0, 8);
+}
 
 function resampleTo16k(input, sourceRate) {
   if (sourceRate === 16000) return new Float32Array(input);
@@ -76,7 +133,6 @@ export default function RoomVoicePanel({
   const processorRef = useRef(null);
   const silentGainRef = useRef(null);
   const asrRef = useRef(null);
-  const asrStartupPromiseRef = useRef(null);
   const sessionRunRef = useRef(0);
   const sessionActiveRef = useRef(false);
   const speakingRef = useRef(false);
@@ -89,10 +145,10 @@ export default function RoomVoicePanel({
   const speechUrlRef = useRef(null);
   const speechRunIdRef = useRef(0);
   const speechResolveRef = useRef(null);
+  const systemUtteranceRef = useRef(null);
+  const systemResolveRef = useRef(null);
   const speechInterruptFramesRef = useRef(0);
   const speechInterruptBufferRef = useRef(null);
-  const kokoroRef = useRef(null);
-  const kokoroPromiseRef = useRef(null);
   const messagesRef = useRef([]);
   const captureCleanupRef = useRef(null);
 
@@ -100,13 +156,13 @@ export default function RoomVoicePanel({
   const roomContext = useMemo(() => {
     const live = (elements || []).filter((element) => !element.isDeleted);
     return {
-      title: room?.title || "Untitled room",
+      title: String(room?.title || "Untitled room").slice(0, 120),
       kind: room?.kind || "board",
-      elementCount: live.length,
+      elementCount: Math.min(500, live.length),
       selected: live.filter((element) => selectedSet.has(element.id)).slice(0, 12).map((element) => ({
         id: element.id,
         type: element.type,
-        text: element.text || element.originalText || "",
+        text: String(element.text || element.originalText || element.name || "").slice(0, 140),
         backgroundColor: element.backgroundColor,
         strokeColor: element.strokeColor,
         fontSize: element.fontSize,
@@ -115,7 +171,11 @@ export default function RoomVoicePanel({
         y: element.y,
         width: element.width,
         height: element.height
-      }))
+      })),
+      overview: live.slice(0, 45).map((element) => ({
+        type: element.type,
+        text: String(element.text || element.originalText || element.name || element.customData?.name || "").slice(0, 120)
+      })).filter((item) => item.text || item.type)
     };
   }, [room?.title, room?.kind, elements, selectedSet]);
 
@@ -132,6 +192,15 @@ export default function RoomVoicePanel({
     speechAudioRef.current = null;
     speechResolveRef.current?.();
     speechResolveRef.current = null;
+    const systemUtterance = systemUtteranceRef.current;
+    if (systemUtterance) {
+      systemUtterance.onend = null;
+      systemUtterance.onerror = null;
+      systemUtteranceRef.current = null;
+      systemResolveRef.current?.(null);
+      systemResolveRef.current = null;
+      try { window.speechSynthesis?.cancel(); } catch { /* system speech is optional */ }
+    }
     if (audio) {
       audio.onended = null;
       audio.onerror = null;
@@ -144,31 +213,99 @@ export default function RoomVoicePanel({
       URL.revokeObjectURL(speechUrlRef.current);
       speechUrlRef.current = null;
     }
-    if (sessionActiveRef.current) setState("listening");
+    setState(sessionActiveRef.current ? "listening" : "idle");
   }
 
   async function loadKokoro() {
-    if (kokoroRef.current) return kokoroRef.current;
-    if (!kokoroPromiseRef.current) {
-      kokoroPromiseRef.current = (async () => {
-        const { KokoroTTS } = await import("kokoro-js");
-        let engine;
-        if (navigator.gpu) {
-          try {
-            engine = await KokoroTTS.from_pretrained(KOKORO_MODEL_ID, { dtype: "fp32", device: "webgpu" });
-          } catch {
-            // Some desktop drivers expose WebGPU but cannot allocate this model; use portable WASM.
+    return getRoomVoiceTTS((event) => {
+      if (event?.engine === "tts" && event?.phase === "ready") setTtsState("ready");
+    });
+  }
+
+  async function playSpeechChunk(blob, runId) {
+    const objectUrl = URL.createObjectURL(blob);
+    speechUrlRef.current = objectUrl;
+    const audio = new Audio(objectUrl);
+    speechAudioRef.current = audio;
+    setStatusText("Speaking · you can interrupt me");
+    await new Promise((resolve) => {
+      let settled = false;
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        if (speechResolveRef.current === finish) speechResolveRef.current = null;
+        audio.onended = null;
+        audio.onerror = null;
+        audio.onpause = null;
+        if (speechAudioRef.current === audio) speechAudioRef.current = null;
+        if (speechUrlRef.current === objectUrl) speechUrlRef.current = null;
+        URL.revokeObjectURL(objectUrl);
+        resolve();
+      };
+      speechResolveRef.current = finish;
+      audio.onended = finish;
+      audio.onerror = finish;
+      audio.onpause = finish;
+      audio.play().catch(finish);
+    });
+    return runId === speechRunIdRef.current;
+  }
+
+  function speakSystemReply(text) {
+    if (typeof window === "undefined" || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") {
+      return Promise.resolve(false);
+    }
+    stopSpeech();
+    const runId = speechRunIdRef.current;
+    return new Promise((resolve) => {
+      const utterance = new window.SpeechSynthesisUtterance(String(text).slice(0, 900));
+      utterance.lang = navigator.language || "en-US";
+      utterance.rate = 1.04;
+      let settled = false;
+      const finish = (result) => {
+        if (settled) return;
+        settled = true;
+        utterance.onend = null;
+        utterance.onerror = null;
+        if (systemUtteranceRef.current === utterance) systemUtteranceRef.current = null;
+        if (systemResolveRef.current === finish) systemResolveRef.current = null;
+        if (runId === speechRunIdRef.current) {
+          speakingRef.current = false;
+          if (sessionActiveRef.current) {
+            setState("listening");
+            setStatusText("Listening · ask about ArcDraw or tell me what to create");
+            void asrRef.current?.resetStream?.();
+          } else {
+            setState("idle");
+            setStatusText("Ready when you are");
           }
         }
-        if (!engine) engine = await KokoroTTS.from_pretrained(KOKORO_MODEL_ID, { dtype: "q8", device: "wasm" });
-        kokoroRef.current = engine;
-        return engine;
-      })().catch((cause) => {
-        kokoroPromiseRef.current = null;
-        throw cause;
-      });
+        resolve(result);
+      };
+      systemUtteranceRef.current = utterance;
+      systemResolveRef.current = finish;
+      speakingRef.current = true;
+      setState("speaking");
+      setStatusText("Speaking · you can interrupt me");
+      utterance.onend = () => finish(true);
+      utterance.onerror = () => finish(false);
+      try {
+        window.speechSynthesis.speak(utterance);
+      } catch {
+        finish(false);
+      }
+    });
+  }
+
+  async function speakAssistantReply(text) {
+    if (!speechEnabled || !text) return;
+    // The operating system voice is a fast first-run fallback while Kokoro is
+    // still warming. Once Kokoro is ready, all normal replies use local TTS.
+    if (!getRoomVoiceRuntimeStatus().speechSynthesisReady) {
+      const systemResult = await speakSystemReply(text);
+      if (systemResult !== false) return;
     }
-    return kokoroPromiseRef.current;
+    await speakReply(text);
   }
 
   async function speakReply(text) {
@@ -177,48 +314,36 @@ export default function RoomVoicePanel({
     speechRunIdRef.current = runId;
     speakingRef.current = true;
     setState("speaking");
-    setStatusText("Preparing voice reply");
-    let objectUrl = null;
+    setStatusText("Preparing my reply");
     try {
       const engine = await loadKokoro();
-      if (runId !== speechRunIdRef.current || !sessionActiveRef.current) return;
-      const rawAudio = await engine.generate(text, { voice: "af_heart", speed: 1.02 });
-      if (runId !== speechRunIdRef.current || !sessionActiveRef.current) return;
-      objectUrl = URL.createObjectURL(rawAudio.toBlob());
-      speechUrlRef.current = objectUrl;
-      const audio = new Audio(objectUrl);
-      speechAudioRef.current = audio;
-      setStatusText("Speaking · you can talk to interrupt");
-      await new Promise((resolve) => {
-        let settled = false;
-        const finish = () => {
-          if (settled) return;
-          settled = true;
-          if (speechResolveRef.current === finish) speechResolveRef.current = null;
-          resolve();
-        };
-        speechResolveRef.current = finish;
-        audio.onended = finish;
-        audio.onerror = finish;
-        audio.onpause = finish;
-        audio.play().catch(finish);
-      });
+      if (runId !== speechRunIdRef.current) return;
+      const chunks = splitSpeechIntoChunks(text);
+      let nextAudio = chunks.length ? engine.generate(chunks[0], { voice: "af_heart", speed: 1.04 }) : null;
+      for (let index = 0; index < chunks.length; index += 1) {
+        const rawAudio = await nextAudio;
+        if (runId !== speechRunIdRef.current) return;
+        nextAudio = index + 1 < chunks.length
+          ? engine.generate(chunks[index + 1], { voice: "af_heart", speed: 1.04 })
+          : null;
+        const played = await playSpeechChunk(rawAudio.toBlob(), runId);
+        if (!played) return;
+      }
     } catch (cause) {
       if (runId === speechRunIdRef.current) {
         setError(`Local voice playback isn't available: ${cause.message || "model loading failed"}`);
       }
     } finally {
-      if (objectUrl) URL.revokeObjectURL(objectUrl);
-      if (speechUrlRef.current === objectUrl) speechUrlRef.current = null;
       if (runId === speechRunIdRef.current) {
         speechAudioRef.current = null;
         speakingRef.current = false;
         if (sessionActiveRef.current) {
           setState("listening");
-          setStatusText("Listening for your next change");
+          setStatusText("Listening · ask about ArcDraw or tell me what to create");
           try { await asrRef.current?.resetStream?.(); } catch { /* next stream chunk will recover */ }
         } else {
           setState("idle");
+          setStatusText("Ready when you are");
         }
       }
     }
@@ -226,31 +351,63 @@ export default function RoomVoicePanel({
 
   async function runVoiceRequest(command) {
     const transcript = String(command || "").trim();
-    if (transcript.length < 8) return;
+    if (!transcript) return;
     if (!isAuthenticated) {
       onRequireAccount?.();
       return;
     }
-    if (readOnly) {
-      setError("This Board is view-only. Ask the owner for editing access to create designs.");
-      return;
-    }
 
-    const recentConversation = messagesRef.current.slice(-6).map((message) => {
-      const speaker = message.role === "user" ? "User" : "ArcDraw";
-      return `${speaker}: ${message.text.slice(0, 220)}`;
-    }).join("\n");
+    const conversation = messagesRef.current.slice(-8).map((message) => ({
+      role: message.role === "user" ? "user" : "assistant",
+      content: message.text.slice(0, 500)
+    }));
     addMessage("user", transcript);
     setError("");
     setProgress(4);
     setState("thinking");
-    setStatusText("Sending your instruction to the Design Agent");
-    const prompt = (recentConversation ? `Recent voice conversation:\n${recentConversation}\n\nCurrent instruction:\n${transcript}` : transcript).slice(-2000);
     const controller = new AbortController();
     generationControllerRef.current = controller;
 
     try {
-      const response = await generateRoomDesign(prompt, roomContext, {
+      const quickReply = getInstantReply(transcript);
+      if (quickReply) {
+        addMessage("assistant", quickReply);
+        setStatusText("Here for a chat");
+        if (speechEnabled) await speakAssistantReply(quickReply);
+        return;
+      }
+
+      if (!isCanvasChangeRequest(transcript)) {
+        setStatusText("Thinking through your question");
+        const reply = await askVoiceAssistant({
+          message: transcript,
+          roomContext,
+          conversation,
+          signal: controller.signal
+        });
+        addMessage("assistant", reply);
+        setStatusText("Here's what I found");
+        if (speechEnabled) await speakAssistantReply(reply);
+        return;
+      }
+
+      if (readOnly) {
+        const reply = "I can answer questions about ArcDraw and this Board, but I can't change the canvas while this room is view-only. Ask the owner for edit access and I'll take care of it.";
+        addMessage("assistant", reply);
+        setStatusText("This room is view-only");
+        if (speechEnabled) await speakAssistantReply(reply);
+        return;
+      }
+      if (transcript.length < 8) {
+        const reply = "Tell me a little more about the change you'd like me to make.";
+        addMessage("assistant", reply);
+        setStatusText("Need a little more detail");
+        if (speechEnabled) await speakAssistantReply(reply);
+        return;
+      }
+
+      setStatusText("Handing the canvas change to the Design Agent");
+      const response = await generateRoomDesign(transcript, roomContext, {
         signal: controller.signal,
         onProgress: (event) => {
           const title = event?.title || event?.detail || "Working on your design";
@@ -264,18 +421,18 @@ export default function RoomVoicePanel({
       if (applied === false) throw new Error("ArcDraw couldn't apply the design. Check that this Board is still editable.");
       setProgress(100);
       const description = design.mode === "update-selection"
-        ? `Updated ${design.edits?.length || "your selected"} selected ${design.edits?.length === 1 ? "element" : "elements"}.`
-        : `Added ${design.title || "your design"} to the Board${Array.isArray(design.elements) ? ` with ${design.elements.length} objects` : ""}.`;
+        ? `Done. I updated ${design.edits?.length || "your selected"} selected ${design.edits?.length === 1 ? "object" : "objects"}.`
+        : `Done. I added ${design.title || "your design"} to the Board${Array.isArray(design.elements) ? ` with ${design.elements.length} editable objects` : ""}.`;
       addMessage("assistant", description, "success");
       setStatusText(description);
-      if (speechEnabled && sessionActiveRef.current) await speakReply(description);
+      if (speechEnabled) await speakAssistantReply(description);
     } catch (cause) {
       if (cause?.code !== "AGENT_CANCELLED" && cause?.name !== "AbortError") {
-        const message = cause?.message || "The Design Agent couldn't finish that request.";
+        const message = cause?.message || "ArcDraw couldn't finish that request.";
         setError(message);
         addMessage("assistant", message, "error");
-        setStatusText("I couldn't complete that change");
-        if (speechEnabled && sessionActiveRef.current) await speakReply(message.slice(0, 180));
+        setStatusText("I couldn't complete that request");
+        if (speechEnabled) await speakAssistantReply(message.slice(0, 180));
       }
     } finally {
       if (generationControllerRef.current === controller) generationControllerRef.current = null;
@@ -298,14 +455,17 @@ export default function RoomVoicePanel({
       setQueuedCount(0);
       if (sessionActiveRef.current && !speakingRef.current) {
         setState("listening");
-        setStatusText("Listening for your next change");
+        setStatusText("Listening · ask about ArcDraw or tell me what to create");
+      } else if (!speakingRef.current) {
+        setState((current) => current === "thinking" ? "idle" : current);
+        setStatusText("Ready when you are");
       }
     }
   };
 
   function enqueueRequest(text) {
     const command = String(text || "").trim();
-    if (command.length < 8) return;
+    if (command.length < 2) return;
     queueRef.current.push(command);
     setQueuedCount(queueRef.current.length);
     void queueRunnerRef.current?.();
@@ -321,7 +481,7 @@ export default function RoomVoicePanel({
     const endpoint = await asr.isEndpoint();
     if (endpoint?.isEndpoint) {
       await asr.resetStream();
-      if (text.length >= 8) {
+      if (text.length >= 2) {
         setDraft("");
         enqueueRequest(text);
       } else if (text.length > 0) {
@@ -351,14 +511,8 @@ export default function RoomVoicePanel({
     audioContextRef.current = null;
     if (context && context.state !== "closed") await context.close().catch(() => {});
     await processingRef.current.catch(() => {});
-    if (asrStartupPromiseRef.current) {
-      await asrStartupPromiseRef.current.catch(() => null);
-      asrStartupPromiseRef.current = null;
-    }
     if (asrRef.current) {
-      const asr = asrRef.current;
-      asrRef.current = null;
-      await asr.release().catch(() => {});
+      try { await asrRef.current.resetStream?.(); } catch { /* the singleton stays warm for the next session */ }
     }
     stopSpeech();
   };
@@ -367,10 +521,6 @@ export default function RoomVoicePanel({
     if (sessionActiveRef.current || state === "loading") return;
     if (!isAuthenticated) {
       onRequireAccount?.();
-      return;
-    }
-    if (readOnly) {
-      setError("This Board is view-only. Ask the owner for editing access to use voice creation.");
       return;
     }
     const runId = ++sessionRunRef.current;
@@ -392,49 +542,15 @@ export default function RoomVoicePanel({
       setLoadStep(1);
       setStatusText("Loading local speech recognition · first run may take a moment");
 
-      const sherpaModule = await import("@siteed/sherpa-onnx.rn");
+      const asr = await getRoomVoiceASR((event) => {
+        if (runId !== sessionRunRef.current) return;
+        setLoadStep(event?.phase === "ready" ? 3 : event?.engine === "asr" ? 2 : 1);
+        if (event?.phase === "ready") setStatusText("Speech recognition is ready");
+        else if (event?.phase === "wasm" || event?.phase === "runtime") setStatusText("Preparing the local speech engine");
+        else setStatusText("Preparing the speech model");
+      });
       if (runId !== sessionRunRef.current) return;
-      // Pin the WASM CDN path explicitly; the package's browser runtime then
-      // does not depend on Node's require() being available in the renderer.
-      sherpaModule.configureSherpaOnnx?.({ wasmBasePath: SHERPA_WASM_BASE });
-      const asr = sherpaModule.ASR || sherpaModule.default?.ASR;
-      if (!asr) throw new Error("The Sherpa-ONNX browser runtime did not expose its ASR service.");
-      const setupPromise = (async () => {
-        try {
-          const initialized = await asr.initialize({
-            modelDir: "/wasm/asr",
-            modelType: "zipformer2",
-            streaming: true,
-            numThreads: 2,
-            modelBaseUrl: ASR_MODEL_URL,
-            onProgress: (event) => {
-              if (runId !== sessionRunRef.current) return;
-              if (event?.phase === "wasm-binary") { setLoadStep(1); setStatusText("Loading the speech engine"); }
-              else if (event?.phase === "module") { setLoadStep(2); setStatusText("Preparing the speech recognition model"); }
-            }
-          });
-          if (initialized?.success === false) throw new Error(initialized.message || "Sherpa-ONNX could not initialize the speech model.");
-          if (runId !== sessionRunRef.current) {
-            await asr.release().catch(() => {});
-            return null;
-          }
-          await asr.createOnlineStream();
-          if (runId !== sessionRunRef.current) {
-            await asr.release().catch(() => {});
-            return null;
-          }
-          asrRef.current = asr;
-          return asr;
-        } catch (cause) {
-          await asr.release().catch(() => {});
-          throw cause;
-        }
-      })();
-      asrStartupPromiseRef.current = setupPromise;
-      let readyAsr = null;
-      try { readyAsr = await setupPromise; }
-      finally { if (asrStartupPromiseRef.current === setupPromise) asrStartupPromiseRef.current = null; }
-      if (!readyAsr || runId !== sessionRunRef.current) return;
+      asrRef.current = asr;
       setLoadStep(3);
       sessionActiveRef.current = true;
 
@@ -492,7 +608,7 @@ export default function RoomVoicePanel({
       processor.connect(silentGain);
       silentGain.connect(audioContext.destination);
       setState("listening");
-      setStatusText("Listening · speak a design change");
+      setStatusText("Listening · ask about ArcDraw or tell me what to create");
       if (speechEnabled) {
         setTtsState("loading");
         loadKokoro().then(() => setTtsState("ready")).catch(() => setTtsState("error"));
@@ -517,7 +633,7 @@ export default function RoomVoicePanel({
 
   async function submitDraft() {
     const command = draft.trim();
-    if (command.length < 8) return;
+    if (command.length < 1) return;
     setDraft("");
     if (asrRef.current) {
       processingRef.current = processingRef.current.then(() => asrRef.current?.resetStream?.());
@@ -555,10 +671,10 @@ export default function RoomVoicePanel({
 
   const isBusy = ["loading", "thinking"].includes(state);
   const active = sessionActiveRef.current;
-  const stateLabel = state === "loading" ? "Preparing" : state === "listening" ? "Listening" : state === "thinking" ? "Designing" : state === "speaking" ? "Speaking" : "Standby";
+  const stateLabel = state === "loading" ? "Preparing" : state === "listening" ? "Listening" : state === "thinking" ? "Thinking" : state === "speaking" ? "Speaking" : "Standby";
   const loadPercent = Math.round(((loadStep + 1) / LOAD_STEPS.length) * 100) - (state === "loading" && loadStep < 3 ? 12 : 0);
-  const headline = state === "listening" ? "I'm listening" : state === "thinking" ? "Working on your board" : state === "speaking" ? "ArcDraw is speaking" : state === "loading" ? "Getting voice ready" : "Talk to your canvas";
-  const canSend = draft.trim().length >= 8 && !readOnly && isAuthenticated;
+  const headline = state === "listening" ? "I'm listening" : state === "thinking" ? "Thinking with you" : state === "speaking" ? "ArcDraw is speaking" : state === "loading" ? "Getting voice ready" : "Talk to ArcDraw";
+  const canSend = draft.trim().length > 0 && isAuthenticated;
 
   function onDraftKey(event) {
     if (event.key === "Enter" && !event.shiftKey) {
@@ -590,7 +706,7 @@ export default function RoomVoicePanel({
                   className={`rv-mic ${active ? "is-on" : ""}`}
                   type="button"
                   onClick={state === "speaking" ? stopSpeech : (active ? stopSession : startSession)}
-                  disabled={state === "loading" || readOnly || !isAuthenticated}
+                  disabled={state === "loading" || !isAuthenticated}
                   aria-label={active ? "End voice session" : "Start voice session"}
                 >
                   {isBusy ? <LoaderCircle size={44} className="rv-spin" /> : state === "speaking" ? <Volume2 size={44} /> : active ? <MicOff size={44} /> : <Mic size={44} />}
@@ -616,27 +732,27 @@ export default function RoomVoicePanel({
                       );
                     })}
                   </ol>
-                  <div className="rv-first"><Download size={15} /><p>First time takes a minute. The speech model downloads once and is saved on this device, so next time it starts in seconds.</p></div>
+                  <div className="rv-first"><Download size={15} /><p>First use downloads the local speech models. Your browser caches them for future Board visits; clearing browser storage may require another download.</p></div>
                 </div>
               )}
 
               {state === "thinking" && <div className="rv-think"><div className="ag-bar-track"><span style={{ width: `${Math.max(6, progress)}%` }} /></div><small>{Math.round(progress)}%</small></div>}
               {state === "speaking" && <button className="rv-interrupt" type="button" onClick={stopSpeech}><Pause size={14} /> Interrupt</button>}
               {active && ttsState === "loading" && state !== "speaking" && <div className="rv-tts-note"><LoaderCircle size={13} className="rv-spin" /> Loading the reply voice in the background. You can already talk.</div>}
-              {!isAuthenticated && <button className="ag-go rv-signin-big" type="button" onClick={onRequireAccount}><LogIn size={15} /> Sign in to create designs</button>}
-              {readOnly && <small className="rv-readonly">This room is currently view-only.</small>}
-              {state === "idle" && isAuthenticated && !readOnly && <button className="ag-go rv-start" type="button" onClick={startSession}><Mic size={16} /> Start talking</button>}
+              {!isAuthenticated && <button className="ag-go rv-signin-big" type="button" onClick={onRequireAccount}><LogIn size={15} /> Sign in to use the Voice Agent</button>}
+              {readOnly && <small className="rv-readonly">You can ask questions here. Canvas changes need edit access.</small>}
+              {state === "idle" && isAuthenticated && <button className="ag-go rv-start" type="button" onClick={startSession}><Mic size={16} /> Start talking</button>}
             </div>
           </section>
 
           <section className="ag-prompt rv-chat" aria-label="Conversation">
-            <div className="rv-chat-head"><span className="ag-label">Conversation</span><small>{messages.length ? `${messages.length} messages` : "Local speech, private on your device"}</small></div>
+            <div className="rv-chat-head"><span className="ag-label">Conversation</span><small>{messages.length ? `${messages.length} messages` : "Microphone audio stays on this device"}</small></div>
             <div className="rv-history" aria-live="polite">
               {messages.length === 0 ? (
                 <div className="rv-empty">
                   <span className="rv-empty-icon"><Sparkles size={22} /></span>
-                  <strong>Say what you want to build</strong>
-                  <p>Describe a design out loud or type it below. Ask to change selected objects too.</p>
+                  <strong>Talk about anything in ArcDraw</strong>
+                  <p>Ask questions about the app or this Board, or tell me what you want to create and change. I can do both.</p>
                   <div className="ag-ideas"><div>{VOICE_IDEAS.map((idea) => { const Icon = idea.icon; return <button type="button" key={idea.id} onClick={() => setDraft(idea.prompt)}><Icon size={15} /> {idea.label}</button>; })}</div></div>
                 </div>
               ) : messages.map((message) => (
@@ -657,13 +773,13 @@ export default function RoomVoicePanel({
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={onDraftKey}
-                placeholder={active ? "Your words appear here as you speak" : "Start talking or type a design request"}
+                placeholder={active ? "Your words appear here as you speak" : "Ask about ArcDraw, this Board, or request a design"}
                 rows={3}
-                maxLength={2000}
-                disabled={readOnly}
+                maxLength={1600}
+                disabled={false}
               />
               <div className="ag-composer-foot">
-                <span>{draft.length ? `${draft.length} / 2000` : "Live transcript"}</span>
+                <span>{draft.length ? `${draft.length} / 1600` : "Live transcript"}</span>
                 <button className="ag-go" type="button" onClick={submitDraft} disabled={!canSend}>Send <ArrowUp size={14} /></button>
               </div>
             </div>
