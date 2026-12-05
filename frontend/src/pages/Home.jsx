@@ -1,15 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import {
-  Menu, X, Eraser, Hand, ListChecks, MousePointer2, NotebookText, Presentation,
+  Menu, X, Eraser, Hand, MousePointer2, NotebookText, Presentation,
   Share2, Shapes, SquareKanban, Square, Circle, Type, Users, WandSparkles,
-  Layers, GitPullRequest, GitCommitHorizontal, Eye, Zap, Check, WifiOff, Video, Mic, RefreshCw,
-  Command, Terminal, FolderOpen, Bell, Keyboard, Download
+  Layers, GitCommitHorizontal, Eye, Check, WifiOff, Video, Mic, RefreshCw,
+  FolderKanban, MessagesSquare, KeyRound, Package, Puzzle, ShieldCheck, Download,
+  Globe, Code, Laptop, ArrowRight, Copy, BookOpen, Flag, Gauge, Lock, DownloadCloud
 } from "lucide-react";
 import ArcMark from "../components/ArcMark.jsx";
-import Drawer from "../components/Drawer.jsx";
 import ThemeToggle from "../components/ThemeToggle.jsx";
 import RollText from "../components/RollText.jsx";
 import { GitHubIcon, XIcon } from "../components/BrandIcons.jsx";
+import { toast } from "../components/toast/toastStore.js";
 
 /* ---------- Hero product mock ---------- */
 function BoardMock() {
@@ -46,45 +47,121 @@ function BoardMock() {
   );
 }
 
-/* ---------- Features ---------- */
-const FEATURES = [
+
+/* ---------- Content ---------- */
+const SURFACES = [
   {
-    key: "agent", icon: WandSparkles, title: "Design Agent", line: "Ideas become editable designs.", cta: "Open Design Agent",
-    points: [
-      { icon: WandSparkles, title: "Prompt to canvas", text: "Describe it and generate the layout." },
-      { icon: Layers, title: "Native objects", text: "Edit every shape, text and sticky." },
-      { icon: Users, title: "Room synced", text: "Refine the design together." }
+    key: "web", icon: Globe, label: "Web app", title: "Create together in the browser.",
+    points: ["Boards, notes and a Design Agent", "Live editing or commit and review", "Projects, tasks and team channels"],
+    cta: "Open the web app", target: "hp-web"
+  },
+  {
+    key: "dev", icon: Code, label: "Developer platform", title: "Build on top of your workspace.",
+    points: ["Scoped API keys and a versioned REST API", "SDKs for JavaScript, React and Python", "A Figma plugin that imports selections"],
+    cta: "Explore the platform", target: "hp-dev"
+  },
+  {
+    key: "desktop", icon: Laptop, label: "Windows app", title: "Keep working when the network drops.",
+    points: ["Offline rooms saved on your computer", "Changes sync when you reconnect", "Secure sign in and automatic updates"],
+    cta: "See the desktop app", target: "hp-desktop"
+  }
+];
+
+const WEB_FEATURES = [
+  { icon: WandSparkles, title: "Design Agent", text: "Describe a layout and get native, editable objects on the canvas." },
+  { icon: GitCommitHorizontal, title: "Commit and review", text: "Editors work on private drafts. Owners review and merge." },
+  { icon: FolderKanban, title: "Projects and tasks", text: "Plan with milestones, assignees and linked boards." },
+  { icon: MessagesSquare, title: "Team channels", text: "Talk in workspace channels and direct messages beside the work." }
+];
+
+const DESKTOP_FEATURES = [
+  { icon: WifiOff, title: "Offline workspace", text: "Open saved rooms and keep working without a connection." },
+  { icon: RefreshCw, title: "Automatic sync", text: "Local changes are sent the moment the room reconnects." },
+  { icon: Lock, title: "Secure sign in", text: "Your session is stored with the operating system encryption." },
+  { icon: DownloadCloud, title: "Automatic updates", text: "New versions install in the background." }
+];
+
+const DEV_PACKAGES = [
+  { icon: Package, name: "@arcdraw/sdk", text: "JavaScript and TypeScript client" },
+  { icon: Code, name: "@arcdraw/react", text: "Provider and hooks for React" },
+  { icon: Package, name: "arcdraw-workspace-sdk", text: "Python client, standard library only" },
+  { icon: Puzzle, name: "Figma plugin", text: "Import selected layers as resources" }
+];
+
+const DEV_FACTS = [
+  { icon: KeyRound, title: "Scoped keys", text: "One key per integration with only the scopes it needs." },
+  { icon: ShieldCheck, title: "Hashed at rest", text: "Tokens are shown once and stored as hashes." },
+  { icon: Gauge, title: "Rate limited", text: "120 requests a minute per client." },
+  { icon: Flag, title: "Versioned API", text: "Stable paths under /developer/v1." }
+];
+
+const CODE_TABS = [
+  {
+    key: "js", label: "JavaScript", file: "launch.mjs",
+    lines: [
+      'import { ArcDraw } from "@arcdraw/sdk";',
+      '',
+      'const arc = new ArcDraw({ apiKey: process.env.ARCDRAW_API_KEY });',
+      '',
+      'const { project } = await arc.projects.create({',
+      '  name: "Product launch",',
+      '  priority: "high"',
+      '});',
+      '',
+      'const { task } = await arc.tasks.create(project.id, {',
+      '  title: "Prepare release notes"',
+      '});',
+      'await arc.tasks.update(task.id, { status: "in_progress" });'
     ]
   },
   {
-    key: "commit", icon: GitCommitHorizontal, title: "Commit and review", line: "Nothing ships unreviewed.", cta: "Start a board",
-    points: [
-      { icon: GitCommitHorizontal, title: "Private drafts", text: "Editors work on their own draft." },
-      { icon: Eye, title: "Before and after", text: "Preview every change before it merges." },
-      { icon: GitPullRequest, title: "Merge or decline", text: "Owners decide what ships, with a note." }
+    key: "react", label: "React", file: "Projects.jsx",
+    lines: [
+      'import { ArcDrawProvider, useArcDrawProjects } from "@arcdraw/react";',
+      '',
+      'function Projects() {',
+      '  const { projects, createProject } = useArcDrawProjects();',
+      '  return (',
+      '    <button onClick={() => createProject({ name: "Website" })}>',
+      '      New project ({projects.length})',
+      '    </button>',
+      '  );',
+      '}',
+      '',
+      '<ArcDrawProvider apiKey={tokenFromYourServer}>',
+      '  <Projects />',
+      '</ArcDrawProvider>'
+    ]
+  },
+  {
+    key: "py", label: "Python", file: "launch.py",
+    lines: [
+      'import os',
+      'from arcdraw import ArcDraw',
+      '',
+      'arc = ArcDraw(api_key=os.environ["ARCDRAW_API_KEY"])',
+      '',
+      'project = arc.create_project("Product launch", priority="high")',
+      'task = arc.create_task(project["id"], "Prepare release notes")',
+      'arc.update_task(task["id"], status="in_progress")'
+    ]
+  },
+  {
+    key: "rest", label: "REST", file: "terminal",
+    lines: [
+      'curl https://arcdraw.vercel.app/api/v1/developer/v1/projects \\',
+      '  -H "Authorization: Bearer $ARCDRAW_API_KEY" \\',
+      '  -H "Content-Type: application/json" \\',
+      '  -d \'{ "name": "Product launch", "priority": "high" }\''
     ]
   }
 ];
 
-function FeatureArt({ tone }) {
-  if (tone === "commit") return <div className="hp-art hp-art-project"><div><s className="done" /><i /></div><div><s className="done" /><i /></div><div><s /><i /></div></div>;
-  return <div className="hp-art hp-art-agent"><span><WandSparkles size={24} strokeWidth={1.5} /></span><i /><i /></div>;
-}
+const SCOPES = ["projects:read", "projects:write", "tasks:read", "tasks:write", "documents:write", "messages:write", "resources:write", "teams:read"];
 
-const STEPS = [
-  { icon: Shapes, title: "Create a room", text: "Open a board or a notes room in one click. No account needed to start." },
-  { icon: Share2, title: "Invite your team", text: "Share a link with edit or view access and see everyone on the canvas." },
-  { icon: ListChecks, title: "Plan and ship", text: "Turn ideas into tasks, milestones and saved versions inside the same room." }
-];
-
-const DESKTOP_FEATURES = [
-  { icon: WifiOff, title: "Offline workspace", text: "Open rooms already saved on this computer and keep working without a connection." },
-  { icon: RefreshCw, title: "Automatic reconnection", text: "Local Yjs changes stay on-device and are sent when the room reconnects." },
-  { icon: Shapes, title: "The full ArcDraw canvas", text: "Use the same boards, notes, design agent, collaboration and project tools." },
-  { icon: FolderOpen, title: "Persistent local library", text: "Your downloaded rooms and notes remain available between app launches." },
-  { icon: Users, title: "Your existing account", text: "Sign in with ArcDraw and access rooms you own or have joined." },
-  { icon: Bell, title: "Desktop experience", text: "A dedicated Windows app with native menus, secure session storage and notifications." }
-];
+const DESKTOP_DOWNLOAD_URL = import.meta.env.VITE_DESKTOP_DOWNLOAD_URL
+  || "https://github.com/ayushdevvv/arcdraw/releases/latest/download/ArcDraw-Setup.exe";
+const REPO_URL = "https://github.com/ayushdevvv/arcdraw";
 
 function WindowsIcon({ size = 18 }) {
   return (
@@ -97,14 +174,56 @@ function WindowsIcon({ size = 18 }) {
   );
 }
 
-const PLATFORMS = [
-  { name: "Windows", icon: WindowsIcon, status: "Download" },
-  { name: "macOS", icon: Command, status: "Planned" },
-  { name: "Linux", icon: Terminal, status: "Planned" }
-];
+function scrollToId(id) {
+  const node = document.getElementById(id);
+  if (node) node.scrollIntoView({ behavior: "smooth", block: "start" });
+}
 
-const DESKTOP_DOWNLOAD_URL = import.meta.env.VITE_DESKTOP_DOWNLOAD_URL
-  || "https://github.com/ayushdevvv/arcdraw/releases/latest/download/ArcDraw-Setup.exe";
+function highlightLine(line) {
+  // Light token colouring: strings, keywords and comments. Plain spans, no library.
+  const parts = [];
+  const pattern = /("[^"]*"|'[^']*')|\b(import|from|const|await|new|function|return|export|os)\b/g;
+  let last = 0;
+  let match;
+  while ((match = pattern.exec(line)) !== null) {
+    if (match.index > last) parts.push(line.slice(last, match.index));
+    parts.push(<span key={match.index} className={match[1] ? "tk-str" : "tk-kw"}>{match[0]}</span>);
+    last = match.index + match[0].length;
+  }
+  if (last < line.length) parts.push(line.slice(last));
+  return parts;
+}
+
+function CodePanel() {
+  const [tab, setTab] = useState("js");
+  const active = CODE_TABS.find(function (item) { return item.key === tab; }) || CODE_TABS[0];
+
+  function copyCode() {
+    const text = active.lines.join("\n");
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function () { toast.success("Code copied."); }, function () { toast.error("Could not copy the code."); });
+    }
+  }
+
+  return (
+    <div className="ld-code">
+      <div className="ld-code-bar">
+        <div className="ld-code-tabs" role="tablist" aria-label="Languages">
+          {CODE_TABS.map(function (item) {
+            return (
+              <button key={item.key} type="button" role="tab" aria-selected={item.key === tab} className={item.key === tab ? "is-on" : ""} onClick={function () { setTab(item.key); }}>{item.label}</button>
+            );
+          })}
+        </div>
+        <button className="ld-code-copy" type="button" onClick={copyCode} aria-label="Copy code"><Copy size={14} /> Copy</button>
+      </div>
+      <div className="ld-code-file">{active.file}</div>
+      <pre className="ld-code-body"><code>{active.lines.map(function (line, index) {
+        return <span className="ld-line" key={index}><i>{index + 1}</i>{highlightLine(line)}{"\n"}</span>;
+      })}</code></pre>
+    </div>
+  );
+}
 
 function DesktopMock() {
   return (
@@ -129,26 +248,15 @@ function DesktopMock() {
   );
 }
 
-const MODES = [
-  { icon: Zap, title: "Live editing", text: "Everyone draws at the same time. Fast, open and collaborative.", points: ["Real time cursors", "Instant sync", "Saved versions on demand"] },
-  { icon: GitPullRequest, title: "Commit and review", text: "Editors work on a private draft. You review and merge what ships.", points: ["Private drafts", "Before and after preview", "Merge or decline with a note"] }
-];
 
-function scrollToId(id) {
-  const node = document.getElementById(id);
-  if (node) node.scrollIntoView({ behavior: "smooth", block: "start" });
-}
-
-export default function Home({ onContinue, onSignIn, onDeveloper, hasGuestSession, user }) {
-  const [feature, setFeature] = useState(null);
+export default function Home({ onContinue, onSignIn, onDeveloper, onProjects, hasGuestSession, user }) {
   const [scrolled, setScrolled] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
-  const [hovered, setHovered] = useState(false);
   const [slider, setSlider] = useState({ left: 0, width: 0, show: false });
   const linksRef = useRef(null);
 
-  // Nav morphs into a floating pill after a small scroll. Two thresholds stop it flickering at the edge.
+  // Nav morphs into a floating bar after a small scroll. Two thresholds stop it flickering at the edge.
   useEffect(function () {
     let frame = 0;
     let lastY = window.scrollY;
@@ -156,11 +264,9 @@ export default function Home({ onContinue, onSignIn, onDeveloper, hasGuestSessio
     function update() {
       frame = 0;
       const y = window.scrollY;
-      const wide = true;
-      setScrolled(function (current) { return wide && (current ? y > 8 : y > 28); });
-      // Collapse into a single icon after a real scroll down, bring it back when scrolling up.
+      setScrolled(function (current) { return current ? y > 8 : y > 28; });
       setCollapsed(function (current) {
-        if (!wide || y < 120) return false;
+        if (y < 120) return false;
         const goingDown = y > lastY;
         lastY = y;
         if (goingDown && y - lastToggleY > 24) { lastToggleY = y; return true; }
@@ -182,24 +288,20 @@ export default function Home({ onContinue, onSignIn, onDeveloper, hasGuestSessio
     setSlider({ left: target.offsetLeft, width: target.offsetWidth, show: true });
   }
   function hideSlider() { setSlider(function (current) { return { ...current, show: false }; }); }
-  function enterNav() { setHovered(true); }
-  function leaveNav() { setHovered(false); }
   function toggleMenu() { setMenuOpen(function (open) { return !open; }); }
-  function closeMenu() { setMenuOpen(false); }
   function menuGo(action) { return function () { setMenuOpen(false); action(); }; }
 
   function openBoards() { onContinue("boards"); }
   function openNotes() { onContinue("notes"); }
   function openWorkspace() { onContinue(); }
   function handleSignIn() { if (user) openWorkspace(); else onSignIn(); }
-  function pick(item) { return function () { setFeature(item); }; }
-  function closeFeature() { setFeature(null); }
-  function goFeatures() { scrollToId("hp-features"); }
-  function goModes() { scrollToId("hp-modes"); }
-  function goSteps() { scrollToId("hp-steps"); }
-  function goSoon() { scrollToId("hp-soon"); }
-
-  const FeatureIcon = feature?.icon;
+  function goPlatform() { scrollToId("hp-platform"); }
+  function goWeb() { scrollToId("hp-web"); }
+  function goDev() { scrollToId("hp-dev"); }
+  function goDesktop() { scrollToId("hp-desktop"); }
+  function goTarget(id) { return function () { scrollToId(id); }; }
+  function openProjects() { if (onProjects) onProjects(); else onContinue(); }
+  function openPortal() { if (onDeveloper) onDeveloper(); else goDev(); }
 
   return (
     <main className="hp">
@@ -208,11 +310,10 @@ export default function Home({ onContinue, onSignIn, onDeveloper, hasGuestSessio
           <a className="brand-lockup" href="#/" aria-label="Arcdraw home"><ArcMark /><span>arcdraw</span></a>
           <nav className="hp-nav-links" aria-label="Sections" ref={linksRef} onMouseLeave={hideSlider}>
             <span className={"hp-nav-slider" + (slider.show ? " is-on" : "")} style={{ transform: "translateX(" + slider.left + "px)", width: slider.width + "px" }} aria-hidden="true" />
-            <button className="roll-host" type="button" onClick={goFeatures} onMouseEnter={moveSlider} onFocus={moveSlider}><RollText text="Product" /></button>
-            <button className="roll-host" type="button" onClick={goModes} onMouseEnter={moveSlider} onFocus={moveSlider}><RollText text="Teamwork" /></button>
-            <button className="roll-host" type="button" onClick={goSteps} onMouseEnter={moveSlider} onFocus={moveSlider}><RollText text="How it works" /></button>
-            <button className="roll-host" type="button" onClick={goSoon} onMouseEnter={moveSlider} onFocus={moveSlider}><RollText text="Desktop app" /></button>
-            <button className="roll-host" type="button" onClick={onDeveloper} onMouseEnter={moveSlider} onFocus={moveSlider}><RollText text="Developers" /></button>
+            <button className="roll-host" type="button" onClick={goPlatform} onMouseEnter={moveSlider} onFocus={moveSlider}><RollText text="Platform" /></button>
+            <button className="roll-host" type="button" onClick={goWeb} onMouseEnter={moveSlider} onFocus={moveSlider}><RollText text="Web" /></button>
+            <button className="roll-host" type="button" onClick={openPortal} onMouseEnter={moveSlider} onFocus={moveSlider}><RollText text="Developers" /></button>
+            <button className="roll-host" type="button" onClick={goDesktop} onMouseEnter={moveSlider} onFocus={moveSlider}><RollText text="Desktop" /></button>
           </nav>
           <div className="hp-nav-right">
             <ThemeToggle compact />
@@ -223,123 +324,135 @@ export default function Home({ onContinue, onSignIn, onDeveloper, hasGuestSessio
         </div>
         <div className={"hp-menu" + (menuOpen ? " is-open" : "")}>
           <button className="hp-menu-cta" type="button" onClick={menuGo(openWorkspace)}>{hasGuestSession || user ? "Open workspace" : "Get started free"}</button>
-          <button type="button" onClick={menuGo(goFeatures)}>Product</button>
-          <button type="button" onClick={menuGo(goModes)}>Teamwork</button>
-          <button type="button" onClick={menuGo(goSteps)}>How it works</button>
-          <button type="button" onClick={menuGo(goSoon)}>Desktop app</button>
-          <button type="button" onClick={menuGo(onDeveloper)}>Developers</button>
+          <button type="button" onClick={menuGo(goPlatform)}>Platform</button>
+          <button type="button" onClick={menuGo(goWeb)}>Web</button>
+          <button type="button" onClick={menuGo(openPortal)}>Developers</button>
+          <button type="button" onClick={menuGo(goDesktop)}>Desktop</button>
           <button type="button" onClick={menuGo(handleSignIn)}>{user ? "Open workspace" : "Sign in"}</button>
         </div>
       </header>
 
       <section className="hp-hero">
-        <h1 className="hp-rise" style={{ "--d": "80ms" }}>The workspace where ideas become shipped work.</h1>
-        <p className="hp-lead hp-rise" style={{ "--d": "160ms" }}>Boards, notes, tasks and a Design Agent in one calm room. Describe an idea, build it on canvas and refine it together.</p>
+        <span className="ld-pill hp-rise" style={{ "--d": "0ms" }}><b>New</b> The ArcDraw ecosystem is here <ArrowRight size={14} /></span>
+        <h1 className="hp-rise" style={{ "--d": "80ms" }}>One workspace for design, teams and code.</h1>
+        <p className="hp-lead hp-rise" style={{ "--d": "160ms" }}>Create on a shared canvas, plan the work, and extend it with an API and a Windows app. Everything stays connected to one project.</p>
         <div className="hp-actions hp-rise" style={{ "--d": "240ms" }}>
           <button className="primary-button hp-big" type="button" onClick={openBoards}><Shapes size={19} strokeWidth={1.8} /> Start a board</button>
-          <button className="secondary-button hp-big" type="button" onClick={openNotes}><NotebookText size={19} strokeWidth={1.8} /> Write a note</button>
+          <button className="secondary-button hp-big" type="button" onClick={goDev}><Code size={19} strokeWidth={1.8} /> For developers</button>
         </div>
         <ul className="hp-trust hp-rise" style={{ "--d": "320ms" }}>
           <li><Check size={15} /> Free to start</li>
           <li><Check size={15} /> No account needed to start</li>
-          <li><Check size={15} /> Live collaboration</li>
+          <li><Check size={15} /> Web, API and Windows</li>
         </ul>
         <div className="hp-rise hp-mock-wrap" style={{ "--d": "400ms" }}><BoardMock /></div>
       </section>
 
-      <section className="hp-section" id="hp-features" aria-label="Product">
+      <section className="hp-section" id="hp-platform" aria-label="Platform">
         <div className="hp-section-head">
-          <span className="hp-eyebrow">Product</span>
-          <h2>Built different.</h2>
-          <p>Two things you will not find in a plain whiteboard.</p>
+          <span className="hp-eyebrow">Platform</span>
+          <h2>Three ways into the same workspace.</h2>
+          <p>Use it in the browser, build on it with code, or take it offline on Windows.</p>
         </div>
-        <div className="hp-bento">
-          {FEATURES.map(function (item) {
+        <div className="ld-surfaces">
+          {SURFACES.map(function (item) {
             const Icon = item.icon;
             return (
-              <button className={"hp-tile hp-tile-" + item.key} type="button" key={item.key} onClick={pick(item)} aria-haspopup="dialog">
-                <FeatureArt tone={item.key} />
-                <span className="hp-tile-foot">
-                  <span className="hp-tile-icon"><Icon size={20} strokeWidth={1.7} /></span>
-                  <span className="hp-tile-text"><strong>{item.title}</strong><small>{item.line}</small></span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </section>
-
-      <section className="hp-section hp-section-alt" id="hp-modes" aria-label="Teamwork">
-        <div className="hp-section-head">
-          <span className="hp-eyebrow">Teamwork</span>
-          <h2>Work live, or review before it ships.</h2>
-          <p>Room owners choose how their team works. Change it any time.</p>
-        </div>
-        <div className="hp-modes">
-          {MODES.map(function (mode) {
-            const ModeIcon = mode.icon;
-            return (
-              <article className="hp-mode" key={mode.title}>
-                <span className="hp-mode-icon"><ModeIcon size={22} strokeWidth={1.7} /></span>
-                <h3>{mode.title}</h3>
-                <p>{mode.text}</p>
-                <ul>{mode.points.map(function (point) { return <li key={point}><Check size={15} /> {point}</li>; })}</ul>
+              <article className="ld-surface" key={item.key}>
+                <span className="ld-surface-icon"><Icon size={20} strokeWidth={1.7} /></span>
+                <small>{item.label}</small>
+                <h3>{item.title}</h3>
+                <ul>{item.points.map(function (point) { return <li key={point}><Check size={15} /> {point}</li>; })}</ul>
+                <button className="ld-link" type="button" onClick={goTarget(item.target)}>{item.cta} <ArrowRight size={15} /></button>
               </article>
             );
           })}
         </div>
       </section>
 
-      <section className="hp-section" id="hp-steps" aria-label="How it works">
+      <section className="hp-section" id="hp-web" aria-label="Web app">
         <div className="hp-section-head">
-          <span className="hp-eyebrow">How it works</span>
-          <h2>From first idea to done in three steps.</h2>
+          <span className="hp-eyebrow">Web app</span>
+          <h2>Everything a team needs to ship together.</h2>
+          <p>Open a room in one click. Invite people with a link and work live.</p>
         </div>
-        <ol className="hp-steps">
-          {STEPS.map(function (step, index) {
-            const StepIcon = step.icon;
+        <div className="ld-grid4">
+          {WEB_FEATURES.map(function (item) {
+            const Icon = item.icon;
             return (
-              <li className="hp-step" key={step.title}>
-                <span className="hp-step-num">0{index + 1}</span>
-                <span className="hp-step-icon"><StepIcon size={20} strokeWidth={1.7} /></span>
-                <h3>{step.title}</h3>
-                <p>{step.text}</p>
-              </li>
+              <article className="ld-card" key={item.title}>
+                <span className="ld-card-icon"><Icon size={20} strokeWidth={1.7} /></span>
+                <h3>{item.title}</h3>
+                <p>{item.text}</p>
+              </article>
             );
           })}
-        </ol>
+        </div>
+        <div className="ld-actions-center">
+          <button className="primary-button" type="button" onClick={openBoards}><Shapes size={17} /> Start a board</button>
+          <button className="secondary-button" type="button" onClick={openProjects}><FolderKanban size={17} /> Open projects</button>
+        </div>
       </section>
 
-      <section className="hp-section hp-section-alt" id="hp-soon" aria-label="Desktop app">
+      <section className="hp-section hp-section-alt" id="hp-dev" aria-label="Developers">
+        <div className="ld-split">
+          <div className="ld-copy">
+            <span className="hp-eyebrow">Developers</span>
+            <h2>Build on your workspace.</h2>
+            <p>Create projects, tasks, documents and messages from your own code. Scoped keys keep every integration limited to what it needs.</p>
+            <div className="ld-actions">
+              <button className="primary-button" type="button" onClick={openPortal}><KeyRound size={17} /> Get a sandbox key</button>
+              <button className="secondary-button" type="button" onClick={openPortal}><BookOpen size={17} /> Read the docs</button>
+            </div>
+            <div className="ld-scopes" aria-label="Example scopes">
+              {SCOPES.map(function (scope) { return <code key={scope}>{scope}</code>; })}
+            </div>
+          </div>
+          <CodePanel />
+        </div>
+        <div className="ld-packages">
+          {DEV_PACKAGES.map(function (item) {
+            const Icon = item.icon;
+            return (
+              <div className="ld-package" key={item.name}>
+                <span><Icon size={18} strokeWidth={1.7} /></span>
+                <div><b>{item.name}</b><small>{item.text}</small></div>
+              </div>
+            );
+          })}
+        </div>
+        <div className="ld-facts">
+          {DEV_FACTS.map(function (item) {
+            const Icon = item.icon;
+            return (
+              <div className="ld-fact" key={item.title}>
+                <Icon size={18} strokeWidth={1.7} />
+                <div><b>{item.title}</b><small>{item.text}</small></div>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      <section className="hp-section" id="hp-desktop" aria-label="Desktop app">
         <div className="hp-desk">
           <div className="hp-desk-copy">
             <span className="hp-eyebrow">Windows app</span>
             <h2>ArcDraw, beyond the browser.</h2>
-            <p>Take your collaborative workspace to desktop. Download rooms for local access, keep editing offline and sync your Yjs changes when you're connected again.</p>
+            <p>The full workspace as a native Windows app. Download rooms, keep editing offline and sync when you are back online.</p>
             <a className="primary-button hp-big hp-desktop-download" href={DESKTOP_DOWNLOAD_URL}>
-              <Download size={17} /> Download for Windows
+              <WindowsIcon size={18} /> Download for Windows
             </a>
-            <div className="hp-platforms">
-              {PLATFORMS.map(function (platform) {
-                const PlatformIcon = platform.icon;
-                return (
-                  <span className="hp-platform" key={platform.name}>
-                    <PlatformIcon size={18} />
-                    <b>{platform.name}</b>
-                    <small>{platform.status}</small>
-                  </span>
-                );
-              })}
-            </div>
+            <small className="ld-note">Windows 10 and 11, 64 bit</small>
           </div>
           <DesktopMock />
         </div>
-        <div className="hp-desk-grid">
+        <div className="ld-grid4">
           {DESKTOP_FEATURES.map(function (item) {
-            const DeskIcon = item.icon;
+            const Icon = item.icon;
             return (
-              <article className="hp-desk-item" key={item.title}>
-                <span className="hp-desk-icon"><DeskIcon size={20} strokeWidth={1.7} /></span>
+              <article className="ld-card" key={item.title}>
+                <span className="ld-card-icon"><Icon size={20} strokeWidth={1.7} /></span>
                 <h3>{item.title}</h3>
                 <p>{item.text}</p>
               </article>
@@ -348,54 +461,33 @@ export default function Home({ onContinue, onSignIn, onDeveloper, hasGuestSessio
         </div>
       </section>
 
+      <section className="ld-final" aria-label="Get started">
+        <h2>Start with a board. Grow into a platform.</h2>
+        <p>Free to start. No account needed.</p>
+        <div className="hp-actions">
+          <button className="primary-button hp-big" type="button" onClick={openBoards}><Shapes size={19} strokeWidth={1.8} /> Start a board</button>
+          <a className="secondary-button hp-big" href={DESKTOP_DOWNLOAD_URL}><Download size={19} strokeWidth={1.8} /> Download for Windows</a>
+        </div>
+      </section>
+
       <footer className="hp-footer">
         <div className="hp-footer-inner">
           <div className="hp-footer-brand">
             <a className="brand-lockup" href="#/" aria-label="Arcdraw home"><ArcMark /><span>arcdraw</span></a>
-            <p>Boards, notes and tasks in one calm workspace.</p>
+            <p>Design, teams and code in one connected workspace.</p>
           </div>
-          <div className="hp-footer-col"><strong>Product</strong><button type="button" onClick={goFeatures}>Boards</button><button type="button" onClick={goFeatures}>Notes</button><button type="button" onClick={goFeatures}>Project</button><button type="button" onClick={goFeatures}>Design Agent</button></div>
-          <div className="hp-footer-col"><strong>Teams</strong><button type="button" onClick={goModes}>Live editing</button><button type="button" onClick={goModes}>Commit and review</button><button type="button" onClick={goSteps}>How it works</button><button type="button" onClick={goSoon}>Desktop app</button></div>
-          <div className="hp-footer-col"><strong>Account</strong><button type="button" onClick={handleSignIn}>{user ? "Open workspace" : "Sign in"}</button><button type="button" onClick={openWorkspace}>Workspace</button><button type="button" onClick={onDeveloper}>Developer portal</button></div>
+          <div className="hp-footer-col"><strong>Platform</strong><button type="button" onClick={goWeb}>Web app</button><button type="button" onClick={openProjects}>Projects</button><button type="button" onClick={openPortal}>Developers</button><button type="button" onClick={goDesktop}>Windows app</button></div>
+          <div className="hp-footer-col"><strong>Developers</strong><button type="button" onClick={openPortal}>Documentation</button><a href={REPO_URL} target="_blank" rel="noopener noreferrer">GitHub</a><button type="button" onClick={openPortal}>API keys</button></div>
+          <div className="hp-footer-col"><strong>Account</strong><button type="button" onClick={handleSignIn}>{user ? "Open workspace" : "Sign in"}</button><button type="button" onClick={openWorkspace}>Workspace</button></div>
         </div>
         <div className="hp-footer-bar">
           <span>© 2026 arcdraw</span>
           <span className="hp-footer-social">
             <a href="https://x.com/ayushxdevz" target="_blank" rel="noopener noreferrer" aria-label="Arcdraw on X"><XIcon size={17} /></a>
-            <a href="https://github.com/ayushdevvv/arcdraw" target="_blank" rel="noopener noreferrer" aria-label="Arcdraw on GitHub"><GitHubIcon size={18} /></a>
+            <a href={REPO_URL} target="_blank" rel="noopener noreferrer" aria-label="Arcdraw on GitHub"><GitHubIcon size={18} /></a>
           </span>
         </div>
       </footer>
-
-      {feature && (
-        <Drawer
-          title={feature.title}
-          subtitle={feature.line}
-          icon={<FeatureIcon size={21} strokeWidth={1.8} />}
-          onClose={closeFeature}
-          footer={function ({ close }) {
-            return (
-              <>
-                <button className="secondary-button" type="button" onClick={close}>Close</button>
-                <button className="primary-button" type="button" onClick={openBoards}>{feature.cta}</button>
-              </>
-            );
-          }}
-        >
-          <div className="drawer-hero hp-drawer-hero"><FeatureArt tone={feature.key} /></div>
-          <div className="hp-points">
-            {feature.points.map(function (point) {
-              const PointIcon = point.icon;
-              return (
-                <div className="hp-point" key={point.title}>
-                  <span><PointIcon size={20} strokeWidth={1.7} /></span>
-                  <div><strong>{point.title}</strong><small>{point.text}</small></div>
-                </div>
-              );
-            })}
-          </div>
-        </Drawer>
-      )}
     </main>
   );
 }

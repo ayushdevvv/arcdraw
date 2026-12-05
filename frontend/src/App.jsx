@@ -166,7 +166,7 @@ export default function App() {
       />
     ) : <div className="editor-loading">Opening your workspace…</div>;
   } else {
-    content = <Home onContinue={openWorkspace} onSignIn={() => openAuth("/workspace")} onDeveloper={openDeveloper} hasGuestSession={Boolean(session)} user={user} />;
+    content = <Home onContinue={openWorkspace} onSignIn={() => openAuth("/workspace")} onDeveloper={openDeveloper} onProjects={() => navigate("/project")} hasGuestSession={Boolean(session)} user={user} />;
   }
 
   return (

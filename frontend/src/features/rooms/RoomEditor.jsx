@@ -1361,7 +1361,7 @@ export default function RoomEditor({ guestId, boardId, shareToken = null, onBack
   const isNotesRoom = board.kind === "notes";
   const taskCount = projectItems.filter(function (item) { return item.kind !== "milestone" && !item.deletedAt; }).length;
   const objectCount = (board.elements || []).filter(function (item) { return !item.isDeleted; }).length;
-  const saveText = saveStatus === "saving" ? "Saving" : saveStatus === "error" ? "Save issue" : "Saved on device";
+  const saveText = saveStatus === "saving" ? "Saving" : saveStatus === "error" ? "Save issue" : "Saved";
   const roomLabel = board.cloudId ? (readOnly ? "View only" : collab.status === "connected" ? "Live" : "Cloud") : "Local";
 
   function togglePanel(name) {
