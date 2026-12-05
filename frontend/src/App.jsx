@@ -137,8 +137,8 @@ export default function App() {
         onOpenJoinRequests={() => setJoinInboxOpen(true)}
       />
     ) : <div className="editor-loading">Opening your room…</div>;
-  } else if (route === "/developer") {
-    content = <DeveloperPortal onBack={() => navigate("/")} onSignIn={() => openAuth("/developer")} user={user} isAuthenticated={isAuthenticated} />;
+  } else if (route === "/developer" || route.startsWith("/developer/")) {
+    content = <DeveloperPortal route={route} navigate={navigate} onBack={() => navigate("/")} onSignIn={() => openAuth(route)} user={user} isAuthenticated={isAuthenticated} />;
   } else if (route === "/project") {
     content = isLoading ? <div className="editor-loading">Checking your workspace session…</div> : session ? (
       <EcosystemHub
