@@ -3,7 +3,7 @@ import { io } from "socket.io-client";
 import { SOCKET_URL } from "../services/apiClient.js";
 import { getSocketTicket } from "../services/authService.js";
 import {
-  Activity, ArrowDownLeft, ArrowLeft, ArrowUpRight, Bell, BookOpen, Boxes,
+  Activity, Home, ArrowDownLeft, ArrowLeft, ArrowUpRight, Bell, BookOpen, Boxes,
   Check, CheckCircle2, ChevronDown, CircleDot, Clock3, Code2, Copy,
   ExternalLink, FileText, Flag, FolderKanban, GitBranch, Layers3, Link2,
   MessageCircle, MoreHorizontal, Plus, Plug, RefreshCw, Reply, Search, Send,
@@ -28,7 +28,7 @@ import ThemeToggle from "../components/ThemeToggle.jsx";
 import Spinner from "../components/Spinner.jsx";
 
 const tabs = [
-  { id: "overview", label: "Overview", icon: <Activity size={15} /> },
+  { id: "overview", label: "Overview", icon: <Home size={15} /> },
   { id: "boards", label: "Boards", icon: <Layers3 size={15} /> },
   { id: "tasks", label: "Tasks", icon: <CheckCircle2 size={15} /> },
   { id: "docs", label: "Docs", icon: <FileText size={15} /> },
@@ -626,7 +626,7 @@ export default function EcosystemHub({ user, guestId, localMode = false, onBackW
   const goProjectTab = (id) => { setTab(id); setNavOpen(false); };
 
   const wsNav = [
-    { id: "overview", label: "Home", icon: <Activity size={16}/> },
+    { id: "overview", label: "Home", icon: <Home size={16}/> },
     { id: "tasks", label: "All tasks", icon: <CheckCircle2 size={16}/>, count: overview?.taskCounts?.total },
     { id: "channels", label: "Channels", icon: <MessageCircle size={16}/>, count: overview?.channels?.length },
     { id: "teams", label: "Teams", icon: <Users size={16}/>, count: overview?.teams?.length },

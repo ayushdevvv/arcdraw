@@ -1,7 +1,23 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AudioLines, Check, LoaderCircle, Mic, MicOff, Pause, Send, Sparkles, Volume2, VolumeX, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ArrowUp, AudioLines, Check, Download, LayoutDashboard, LoaderCircle, LogIn, Mic, MicOff, Pause, Presentation, Smartphone, Sparkles, StickyNote, User, Volume2, VolumeX, X } from "lucide-react";
 import { generateRoomDesign } from "../../services/agentService.js";
+import "./room-agent.css";
 import "./room-voice.css";
+
+const LOAD_STEPS = [
+  { id: "mic", label: "Microphone access", hint: "Allow the microphone when your browser asks" },
+  { id: "engine", label: "Speech engine", hint: "Downloading the on device engine" },
+  { id: "model", label: "Speech model", hint: "Downloading the recognition model, first time only" },
+  { id: "ready", label: "Ready to listen", hint: "Starting your session" }
+];
+
+const VOICE_IDEAS = [
+  { id: "dash", label: "Dashboard", icon: LayoutDashboard, prompt: "Design a premium dark analytics dashboard with a sidebar, revenue chart and recent activity." },
+  { id: "mobile", label: "Mobile app", icon: Smartphone, prompt: "Create a polished mobile app screen with a balance card, spending chart and transaction list." },
+  { id: "landing", label: "Landing page", icon: Presentation, prompt: "Build a clean landing page with a bold hero, feature grid and pricing section." },
+  { id: "board", label: "Brainstorm", icon: StickyNote, prompt: "Create a brainstorm board with grouped sticky notes, priorities and connecting arrows." }
+];
 
 const ASR_MODEL_URL = "https://huggingface.co/deeeed/sherpa-voice-models/resolve/main/asr";
 const SHERPA_WASM_BASE = "https://cdn.jsdelivr.net/npm/@siteed/sherpa-onnx.rn@2.0.2/wasm/";
@@ -49,6 +65,10 @@ export default function RoomVoicePanel({
   const [speechEnabled, setSpeechEnabled] = useState(true);
   const [queuedCount, setQueuedCount] = useState(0);
   const [progress, setProgress] = useState(0);
+  const [loadStep, setLoadStep] = useState(0);
+  const [ttsState, setTtsState] = useState("idle");
+  const [elapsed, setElapsed] = useState(0);
+  const historyEndRef = useRef(null);
 
   const streamRef = useRef(null);
   const audioContextRef = useRef(null);
@@ -356,6 +376,8 @@ export default function RoomVoicePanel({
     const runId = ++sessionRunRef.current;
     setError("");
     setState("loading");
+    setLoadStep(0);
+    setTtsState("idle");
     setStatusText("Requesting microphone access");
     try {
       if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser doesn't support microphone capture. Open ArcDraw over HTTPS or localhost.");
@@ -367,6 +389,7 @@ export default function RoomVoicePanel({
         return;
       }
       streamRef.current = media;
+      setLoadStep(1);
       setStatusText("Loading local speech recognition · first run may take a moment");
 
       const sherpaModule = await import("@siteed/sherpa-onnx.rn");
@@ -386,8 +409,8 @@ export default function RoomVoicePanel({
             modelBaseUrl: ASR_MODEL_URL,
             onProgress: (event) => {
               if (runId !== sessionRunRef.current) return;
-              if (event?.phase === "wasm-binary") setStatusText("Loading the Sherpa speech engine");
-              else if (event?.phase === "module") setStatusText("Preparing local speech recognition model");
+              if (event?.phase === "wasm-binary") { setLoadStep(1); setStatusText("Loading the speech engine"); }
+              else if (event?.phase === "module") { setLoadStep(2); setStatusText("Preparing the speech recognition model"); }
             }
           });
           if (initialized?.success === false) throw new Error(initialized.message || "Sherpa-ONNX could not initialize the speech model.");
@@ -412,6 +435,7 @@ export default function RoomVoicePanel({
       try { readyAsr = await setupPromise; }
       finally { if (asrStartupPromiseRef.current === setupPromise) asrStartupPromiseRef.current = null; }
       if (!readyAsr || runId !== sessionRunRef.current) return;
+      setLoadStep(3);
       sessionActiveRef.current = true;
 
       const AudioContextClass = window.AudioContext || window.webkitAudioContext;
@@ -469,6 +493,10 @@ export default function RoomVoicePanel({
       silentGain.connect(audioContext.destination);
       setState("listening");
       setStatusText("Listening · speak a design change");
+      if (speechEnabled) {
+        setTtsState("loading");
+        loadKokoro().then(() => setTtsState("ready")).catch(() => setTtsState("error"));
+      }
     } catch (cause) {
       if (runId !== sessionRunRef.current) return;
       await captureCleanupRef.current?.();
@@ -506,6 +534,17 @@ export default function RoomVoicePanel({
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  useEffect(() => {
+    if (state !== "loading") { setElapsed(0); return undefined; }
+    const started = Date.now();
+    const id = window.setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 500);
+    return () => window.clearInterval(id);
+  }, [state]);
+
+  useEffect(() => {
+    historyEndRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
+  }, [messages, state]);
+
   useEffect(() => () => {
     sessionActiveRef.current = false;
     generationControllerRef.current?.abort();
@@ -515,87 +554,124 @@ export default function RoomVoicePanel({
   }, []);
 
   const isBusy = ["loading", "thinking"].includes(state);
+  const active = sessionActiveRef.current;
   const stateLabel = state === "loading" ? "Preparing" : state === "listening" ? "Listening" : state === "thinking" ? "Designing" : state === "speaking" ? "Speaking" : "Standby";
+  const loadPercent = Math.round(((loadStep + 1) / LOAD_STEPS.length) * 100) - (state === "loading" && loadStep < 3 ? 12 : 0);
+  const headline = state === "listening" ? "I'm listening" : state === "thinking" ? "Working on your board" : state === "speaking" ? "ArcDraw is speaking" : state === "loading" ? "Getting voice ready" : "Talk to your canvas";
+  const canSend = draft.trim().length >= 8 && !readOnly && isAuthenticated;
 
-  return (
-    <aside className="room-voice" aria-label="Voice creation panel">
-      <header className="rv-head">
-        <span className="rv-mark"><AudioLines size={17} /></span>
-        <div className="rv-heading">
-          <h2>Voice creation</h2>
-          <span>Board room assistant</span>
-        </div>
-        <span className={`rv-state rv-state-${state}`}><i />{stateLabel}</span>
-        <button className="rv-close" type="button" onClick={onClose} aria-label="Close voice panel"><X size={17} /></button>
-      </header>
+  function onDraftKey(event) {
+    if (event.key === "Enter" && !event.shiftKey) {
+      event.preventDefault();
+      if (canSend) void submitDraft();
+    }
+  }
 
-      <div className="rv-body">
-        <section className={`rv-voice-card rv-voice-${state}`}>
-          <div className="rv-orbit rv-orbit-one" />
-          <div className="rv-orbit rv-orbit-two" />
-          <button
-            className={`rv-mic ${sessionActiveRef.current ? "is-on" : ""}`}
-            type="button"
-            onClick={state === "speaking" ? stopSpeech : (sessionActiveRef.current ? stopSession : startSession)}
-            disabled={state === "loading" || readOnly || !isAuthenticated}
-            aria-label={sessionActiveRef.current ? "End voice session" : "Start voice session"}
-          >
-            {isBusy ? <LoaderCircle size={24} className="rv-spin" /> : state === "speaking" ? <Volume2 size={24} /> : sessionActiveRef.current ? <MicOff size={24} /> : <Mic size={24} />}
+  const node = (
+    <div className="ag-overlay" role="dialog" aria-modal="true" aria-label="Voice Agent">
+      <div className="ag-sheet rv-sheet">
+        <header className="ag-head">
+          <span className="ag-mark"><AudioLines size={17} /></span>
+          <h2>Voice Agent</h2>
+          <span className={`rv-state rv-state-${state}`}><i />{stateLabel}</span>
+          {!isAuthenticated && <button className="ag-signin" type="button" onClick={onRequireAccount}><LogIn size={14} /> Sign in</button>}
+          <button className={`rv-speech-toggle ${speechEnabled ? "is-on" : ""} ${isAuthenticated ? "rv-push" : ""}`} type="button" onClick={() => { setSpeechEnabled((value) => !value); if (speechEnabled) stopSpeech(); }} aria-label={speechEnabled ? "Mute voice replies" : "Enable voice replies"}>
+            {speechEnabled ? <Volume2 size={16} /> : <VolumeX size={16} />}<span>{speechEnabled ? "Voice replies on" : "Muted"}</span>
           </button>
-          <strong>{state === "listening" ? "I'm listening" : state === "thinking" ? "Working on your board" : state === "speaking" ? "ArcDraw is speaking" : state === "loading" ? "Getting voice ready" : "Talk to your canvas"}</strong>
-          <p>{statusText}</p>
-          {state === "speaking" && <button className="rv-interrupt" type="button" onClick={stopSpeech}><Pause size={13} /> Interrupt voice</button>}
-          {state === "thinking" && <div className="rv-progress"><span style={{ width: `${Math.max(4, progress)}%` }} /></div>}
-          {!isAuthenticated && <button className="rv-signin" type="button" onClick={onRequireAccount}>Sign in to create designs</button>}
-          {readOnly && <small className="rv-readonly">This room is currently view-only.</small>}
-        </section>
+          <button className="ag-close rv-close-btn" type="button" onClick={onClose} aria-label="Close Voice Agent"><X size={18} /></button>
+        </header>
 
-        <div className="rv-section-head">
-          <label htmlFor="rv-transcript">Your instruction</label>
-          <span>{draft.length ? `${draft.length} characters` : "Live transcript"}</span>
-        </div>
-        <div className="rv-composer">
-          <textarea
-            id="rv-transcript"
-            value={draft}
-            onChange={(event) => setDraft(event.target.value)}
-            placeholder={sessionActiveRef.current ? "Your words will appear here as you speak…" : "Start voice mode or type a design request…"}
-            rows={4}
-            maxLength={2000}
-            disabled={readOnly}
-          />
-          <div className="rv-composer-foot">
-            <span>{draft.trim().length < 8 ? "Speak naturally or type a command" : "Ready to send to the Design Agent"}</span>
-            <button type="button" onClick={submitDraft} disabled={draft.trim().length < 8 || readOnly || !isAuthenticated} aria-label="Create design from transcript"><Send size={15} /></button>
-          </div>
-        </div>
+        <div className="ag-split">
+          <section className={`ag-stage rv-stage rv-voice-${state}`} aria-label="Voice stage">
+            <div className="rv-stage-inner">
+              <div className="rv-orb-wrap">
+                <span className="rv-ring rv-ring-1" /><span className="rv-ring rv-ring-2" /><span className="rv-ring rv-ring-3" />
+                <button
+                  className={`rv-mic ${active ? "is-on" : ""}`}
+                  type="button"
+                  onClick={state === "speaking" ? stopSpeech : (active ? stopSession : startSession)}
+                  disabled={state === "loading" || readOnly || !isAuthenticated}
+                  aria-label={active ? "End voice session" : "Start voice session"}
+                >
+                  {isBusy ? <LoaderCircle size={44} className="rv-spin" /> : state === "speaking" ? <Volume2 size={44} /> : active ? <MicOff size={44} /> : <Mic size={44} />}
+                </button>
+              </div>
+              <div className="rv-eq" aria-hidden="true">{Array.from({ length: 21 }).map((_, index) => <i key={index} style={{ animationDelay: `${(index % 7) * 0.09}s` }} />)}</div>
+              <h3 className="rv-headline">{headline}</h3>
+              <p className="rv-status">{statusText}</p>
 
-        {queuedCount > 0 && <div className="rv-queue"><LoaderCircle size={13} className="rv-spin" /> {queuedCount} more {queuedCount === 1 ? "request" : "requests"} queued</div>}
+              {state === "loading" && (
+                <div className="rv-load" role="status" aria-live="polite">
+                  <div className="rv-load-meta"><b>{Math.max(8, loadPercent)}%</b><span>{elapsed}s elapsed</span></div>
+                  <div className="ag-bar-track"><span style={{ width: `${Math.max(8, loadPercent)}%` }} /></div>
+                  <ol className="ag-steps">
+                    {LOAD_STEPS.map((step, index) => {
+                      const done = index < loadStep || loadStep === 3;
+                      const current = index === loadStep && loadStep < 3;
+                      return (
+                        <li key={step.id} className={(done ? "is-done " : "") + (current ? "is-active" : "")}>
+                          <i>{done ? <Check size={11} /> : current ? <LoaderCircle size={11} className="ag-rot" /> : null}</i>
+                          <span>{step.label}{current && <small>{step.hint}</small>}</span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                  <div className="rv-first"><Download size={15} /><p>First time takes a minute. The speech model downloads once and is saved on this device, so next time it starts in seconds.</p></div>
+                </div>
+              )}
 
-        <div className="rv-section-head rv-history-head">
-          <label>Conversation</label>
-          <span>{messages.length ? `${messages.length} messages` : "Your design history"}</span>
-        </div>
-        <div className="rv-history" aria-live="polite">
-          {messages.length === 0 ? (
-            <div className="rv-empty"><Sparkles size={17} /><span>Try “Create a clean landing page for a coffee brand” or ask to change selected objects.</span></div>
-          ) : messages.slice(-6).map((message) => (
-            <div key={message.id} className={`rv-message rv-message-${message.role} ${message.kind === "error" ? "is-error" : ""}`}>
-              <span>{message.role === "user" ? "YOU" : "ARCDRAW"}</span>
-              <p>{message.text}</p>
-              {message.kind === "success" && <Check size={13} />}
+              {state === "thinking" && <div className="rv-think"><div className="ag-bar-track"><span style={{ width: `${Math.max(6, progress)}%` }} /></div><small>{Math.round(progress)}%</small></div>}
+              {state === "speaking" && <button className="rv-interrupt" type="button" onClick={stopSpeech}><Pause size={14} /> Interrupt</button>}
+              {active && ttsState === "loading" && state !== "speaking" && <div className="rv-tts-note"><LoaderCircle size={13} className="rv-spin" /> Loading the reply voice in the background. You can already talk.</div>}
+              {!isAuthenticated && <button className="ag-go rv-signin-big" type="button" onClick={onRequireAccount}><LogIn size={15} /> Sign in to create designs</button>}
+              {readOnly && <small className="rv-readonly">This room is currently view-only.</small>}
+              {state === "idle" && isAuthenticated && !readOnly && <button className="ag-go rv-start" type="button" onClick={startSession}><Mic size={16} /> Start talking</button>}
             </div>
-          ))}
+          </section>
+
+          <section className="ag-prompt rv-chat" aria-label="Conversation">
+            <div className="rv-chat-head"><span className="ag-label">Conversation</span><small>{messages.length ? `${messages.length} messages` : "Local speech, private on your device"}</small></div>
+            <div className="rv-history" aria-live="polite">
+              {messages.length === 0 ? (
+                <div className="rv-empty">
+                  <span className="rv-empty-icon"><Sparkles size={22} /></span>
+                  <strong>Say what you want to build</strong>
+                  <p>Describe a design out loud or type it below. Ask to change selected objects too.</p>
+                  <div className="ag-ideas"><div>{VOICE_IDEAS.map((idea) => { const Icon = idea.icon; return <button type="button" key={idea.id} onClick={() => setDraft(idea.prompt)}><Icon size={15} /> {idea.label}</button>; })}</div></div>
+                </div>
+              ) : messages.map((message) => (
+                <div key={message.id} className={`rv-message rv-message-${message.role} ${message.kind === "error" ? "is-error" : ""}`}>
+                  <span className="rv-avatar">{message.role === "user" ? <User size={15} /> : <Sparkles size={15} />}</span>
+                  <div><b>{message.role === "user" ? "You" : "ArcDraw"}</b><p>{message.text}</p></div>
+                  {message.kind === "success" && <Check size={15} className="rv-ok" />}
+                </div>
+              ))}
+              {state === "thinking" && <div className="rv-message rv-message-assistant"><span className="rv-avatar"><Sparkles size={15} /></span><div><b>ArcDraw</b><p className="rv-typing"><i /><i /><i /></p></div></div>}
+              <div ref={historyEndRef} />
+            </div>
+            {queuedCount > 0 && <div className="rv-queue"><LoaderCircle size={13} className="rv-spin" /> {queuedCount} more {queuedCount === 1 ? "request" : "requests"} queued</div>}
+            {error && <div className="ag-error" role="alert"><strong>Couldn't finish</strong><span>{error}</span></div>}
+            <div className="ag-composer rv-composer">
+              <textarea
+                id="rv-transcript"
+                value={draft}
+                onChange={(event) => setDraft(event.target.value)}
+                onKeyDown={onDraftKey}
+                placeholder={active ? "Your words appear here as you speak" : "Start talking or type a design request"}
+                rows={3}
+                maxLength={2000}
+                disabled={readOnly}
+              />
+              <div className="ag-composer-foot">
+                <span>{draft.length ? `${draft.length} / 2000` : "Live transcript"}</span>
+                <button className="ag-go" type="button" onClick={submitDraft} disabled={!canSend}>Send <ArrowUp size={14} /></button>
+              </div>
+            </div>
+          </section>
         </div>
       </div>
-
-      <footer className="rv-foot">
-        <div className="rv-foot-note"><span className="rv-local-dot" /> Speech recognition and voice replies run locally on this device</div>
-        <button className={`rv-speech-toggle ${speechEnabled ? "is-on" : ""}`} type="button" onClick={() => { setSpeechEnabled((value) => !value); if (speechEnabled) stopSpeech(); }} aria-label={speechEnabled ? "Mute ArcDraw voice replies" : "Enable ArcDraw voice replies"}>
-          {speechEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-          {speechEnabled ? "Voice on" : "Muted"}
-        </button>
-      </footer>
-    </aside>
+    </div>
   );
+
+  return createPortal(node, document.body);
 }

@@ -1915,7 +1915,7 @@ export default function RoomEditor({ guestId, boardId, shareToken = null, onBack
 
   const panelNode = rightPanel ? (
     <>
-    <button className={"sheet-scrim" + (["discussion", "voice"].includes(rightPanel) ? " is-clear" : "")} type="button" aria-label="Close panel" onClick={closePanel} />
+    <button className={"sheet-scrim" + (rightPanel === "discussion" ? " is-clear" : "")} type="button" aria-label="Close panel" onClick={closePanel} />
     <div className={"room-panel room-panel-" + rightPanel}>
       {rightPanel === "discussion" && (
         <DiscussionPanel
