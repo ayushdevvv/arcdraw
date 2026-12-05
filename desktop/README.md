@@ -53,8 +53,8 @@ Before publishing, deploy the matching `backend` source to Render and the matchi
 The repository includes `.github/workflows/release-desktop.yml`. Push the completed source to `ayushdevvv/arcdraw`, then create and push a version tag matching the `desktop/package.json` version:
 
 ```powershell
-git tag v0.16.0
-git push origin v0.16.0
+git tag v0.16.7
+git push origin v0.16.7
 ```
 
 GitHub Actions builds the Windows renderer and NSIS installer on `windows-latest`, then publishes `ArcDraw-Setup.exe` and Electron update metadata to the GitHub release using the repository's built-in `GITHUB_TOKEN`.
@@ -66,6 +66,12 @@ The website's Windows download button points to:
 `https://github.com/ayushdevvv/arcdraw/releases/latest/download/ArcDraw-Setup.exe`
 
 After the first successful tagged release, that URL serves the latest installer without needing a new website URL for every release.
+
+## Electron updater compatibility
+
+The main process imports `electron-updater` through its CommonJS default export and resolves `autoUpdater` defensively. This avoids the Electron startup failure caused by requesting a named ESM export from a CommonJS package. If an incompatible updater module is ever present, ArcDraw still launches and automatic updates are disabled with a clear log/message instead of crashing the main process.
+
+Run `npm test` from this directory to validate the CommonJS/ESM interop resolver.
 
 ## Desktop architecture
 

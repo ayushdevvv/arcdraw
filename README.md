@@ -7,7 +7,7 @@
 - `/developer` is the separate public Developer Portal. From the Projects sidebar, open it using the `</>` Developer tools icon at the bottom-left.
 - Within a project, use **New room** or the **Rooms and boards** panel to create a Board or Notes Room, or attach an existing Room.
 
-**Current milestone: ArcDraw Workspace Ecosystem v0.16.0, built on the v0.15.5 desktop source.**
+**Current milestone: ArcDraw Workspace Ecosystem v0.16.7, built on the v0.15.5 desktop source.**
 
 ArcDraw is evolving into an AI-native collaborative workspace. Teams organize workspaces, teams and projects; manage tasks and milestones; keep project documents and conversations beside the work; and use collaborative Boards and Notes as the creative surface. The existing Live/Commit workflow, Yjs synchronization, Socket.IO presence and LangGraph-powered Design Agent remain part of the product rather than being replaced by the ecosystem layer.
 

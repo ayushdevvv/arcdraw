@@ -6,9 +6,11 @@ import { fileURLToPath } from "node:url";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { Readable } from "node:stream";
 import httpProxy from "http-proxy";
-import { autoUpdater } from "electron-updater";
+import electronUpdater from "electron-updater";
+import { resolveAutoUpdater } from "./updater-interop.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const autoUpdater = resolveAutoUpdater(electronUpdater);
 const HOST = "127.0.0.1";
 const PORT = 43127;
 const LOCAL_ORIGIN = `http://${HOST}:${PORT}`; // Stable origin keeps localStorage and IndexedDB available across launches.
@@ -517,7 +519,21 @@ function buildMenu() {
       submenu: [
         { label: "About ArcDraw", click: () => dialog.showMessageBox(mainWindow, { type: "info", title: "ArcDraw", message: `ArcDraw Desktop ${app.getVersion()}`, detail: "A collaborative workspace for visual thinking and project work." }) },
         { type: "separator" },
-        { label: "Check for updates…", click: () => { if (app.isPackaged) void autoUpdater.checkForUpdates().catch((error) => log(error.message)); else dialog.showMessageBox({ message: "Updates are checked in packaged builds." }); } },
+        { label: "Check for updates…", click: () => {
+          if (!app.isPackaged) {
+            void dialog.showMessageBox({ message: "Updates are checked in packaged builds." });
+            return;
+          }
+          if (!autoUpdater) {
+            void dialog.showMessageBox(mainWindow, {
+              type: "warning",
+              title: "Updates unavailable",
+              message: "Automatic updates are unavailable in this build. Download the latest installer from the official ArcDraw release page."
+            });
+            return;
+          }
+          void autoUpdater.checkForUpdates().catch((error) => log("Update check failed:", error.message));
+        } },
         { type: "separator" },
         { role: "quit" }
       ]
@@ -586,7 +602,7 @@ if (!gotLock) {
 
     buildMenu();
     createMainWindow();
-    if (app.isPackaged) {
+    if (app.isPackaged && autoUpdater) {
       autoUpdater.autoDownload = true;
       autoUpdater.on("update-downloaded", async () => {
         const result = await dialog.showMessageBox(mainWindow, {
@@ -600,6 +616,8 @@ if (!gotLock) {
         if (result.response === 0) autoUpdater.quitAndInstall();
       });
       setTimeout(() => { void autoUpdater.checkForUpdatesAndNotify().catch((error) => log("Update check failed:", error.message)); }, 5000);
+    } else if (app.isPackaged) {
+      log("Automatic updates are disabled: electron-updater did not expose a compatible updater instance.");
     }
     app.on("activate", () => { if (BrowserWindow.getAllWindows().length === 0) createMainWindow(); });
   });

@@ -1,4 +1,4 @@
-# ArcDraw Workspace Ecosystem v0.16.0
+# ArcDraw Workspace Ecosystem v0.16.7
 
 This release adds a workspace and project-management layer around the existing ArcDraw creative Rooms. It keeps the React/Vite frontend, Express/MongoDB backend, Excalidraw canvas, Yjs document sync, Socket.IO collaboration and Electron desktop architecture.
 
@@ -28,7 +28,7 @@ This release adds a workspace and project-management layer around the existing A
 4. Generate a developer key from **Projects → Developer tools (`</>`)**. Select only the scopes needed by the integration and store the token in a backend secret manager.
 5. For the Figma plugin, create a Figma development plugin using `integrations/figma/manifest.json`, replace `REPLACE_WITH_FIGMA_ASSIGNED_PLUGIN_ID` with the ID assigned by Figma, and follow the plugin README. Use a key with `resources:write`.
 6. To publish npm packages, reserve/verify the `@arcdraw` scope and package names, then configure npm trusted publishing for the repository and `.github/workflows/publish-sdks.yml` environment. To publish Python, verify `arcdraw-workspace-sdk` is available and configure the `pypi` trusted publisher environment. Publishing is deliberately not triggered by the desktop release tag.
-7. To build the Windows installer, push tag `v0.16.0` after committing this source. The release workflow first runs the renderer build, then packages Electron, uploads `ArcDraw-Setup.exe` as an Actions artifact, and finally publishes it to the GitHub Release. A manual `workflow_dispatch` run on `main` builds and uploads the artifact without publishing a release.
+7. To build the Windows installer, push tag `v0.16.7` after committing this source. The release workflow first runs the renderer build, then packages Electron, uploads `ArcDraw-Setup.exe` as an Actions artifact, and finally publishes it to the GitHub Release. A manual `workflow_dispatch` run on `main` builds and uploads the artifact without publishing a release.
 
 ## Package commands
 
