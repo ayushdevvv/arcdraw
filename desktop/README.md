@@ -14,7 +14,9 @@ From the repository root:
 
 ```powershell
 cd frontend
-npm ci
+$env:SKIP_SHERPA_DOWNLOAD = "1"
+$env:SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS = "1"
+npm install
 npm run build:desktop
 cd ..\desktop
 npm install
@@ -31,14 +33,16 @@ npm start
 
 ```powershell
 cd frontend
-npm ci
+$env:SKIP_SHERPA_DOWNLOAD = "1"
+$env:SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS = "1"
+npm install
 npm run build:desktop
 cd ..\desktop
 npm install
 npm run dist:win
 ```
 
-The installer is written to `desktop/dist/ArcDraw-Setup.exe`.
+The installer is written to `desktop/dist/ArcDraw-Setup.exe`. The first install uses `npm install` so the new voice dependencies are recorded in the frontend lockfile; commit the refreshed `frontend/package-lock.json` before switching local and CI builds back to `npm ci`.
 
 For a one-command Windows build, run this from the repository root in PowerShell:
 

@@ -32,11 +32,24 @@ There is deliberately **no root `package.json`, no root `node_modules` and no np
 ```powershell
 cd frontend
 Copy-Item .env.example .env
+$env:SKIP_SHERPA_DOWNLOAD = "1"
+$env:SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS = "1"
 npm install
 npm run dev
 ```
 
 Open `http://localhost:5173`.
+
+The first Voice Creation session downloads the speech-recognition and Kokoro model files and caches them in the browser. Microphone audio is processed locally; only the recognized text prompt and selected-object context are sent to the existing Design Agent API. The Design Agent still requires the backend's Groq-compatible provider configuration. Voice replies can be muted, and users can interrupt spoken replies by starting to speak or tapping the interrupt control.
+
+For CI builds (including Vercel), set these frontend build environment variables so Sherpa's unused native Android/iOS prebuilt download is skipped. ArcDraw uses Sherpa's browser/WASM runtime, not its React Native native binaries:
+
+```env
+SKIP_SHERPA_DOWNLOAD=1
+SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS=1
+```
+
+After adding the Sherpa and Kokoro dependencies, run `npm install` in `frontend/` once to refresh `frontend/package-lock.json` before using `npm ci` in CI or committing the lockfile.
 
 Build and preview the production app:
 
@@ -103,6 +116,7 @@ Google/GitHub OAuth and Brevo email delivery are optional for local development.
 - Project Kanban with drag-and-drop status changes, a list view, task/milestone links, subtasks, dependency relationships with cycle-prevention in the editor, and room-level assignments.
 - Board Design Studio with layers, grouping/ungrouping, frame presets, reusable component masters/instances, basic properties and variants, room color tokens, geometric auto layout and presentation mode. This remains an Excalidraw-backed design toolkit, not a complete native Figma replacement. See [`docs/design-studio.md`](docs/design-studio.md).
 - ArcDraw Design Agent: LangGraph-powered natural-language-to-canvas generation using Groq `openai/gpt-oss-120b`. It creates a validated preview made from editable native canvas objects; users approve before applying it. Progress is streamed to the panel, and the resulting scene uses the existing local-save and Yjs sync flow. Provider keys stay on the server.
+- Board Voice Creation: a microphone icon in the Board room dock opens a compact voice panel that follows the existing room UI. Sherpa-ONNX runs streaming speech recognition in the browser's WebAssembly runtime; Kokoro-82M generates spoken replies locally. Voice requests use the existing LangGraph/Groq Design Agent and the same native Excalidraw/Yjs apply path. Notes rooms do not show the voice tool.
 - Same-Wi-Fi LAN-hosted collaboration setup using the existing Express + Socket.IO service. See [`docs/lan-collaboration.md`](docs/lan-collaboration.md).
 
 ## ArcDraw Workspace Ecosystem

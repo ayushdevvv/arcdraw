@@ -15,6 +15,7 @@ import { toast } from "./components/toast/toastStore.js";
 import { readOAuthPending, clearOAuthPending } from "./services/authService.js";
 import { useRoomJoinRequests } from "./realtime/useRoomJoinRequests.js";
 import JoinRequestDialog from "./components/JoinRequestDialog.jsx";
+import { PageLoader } from "./components/Spinner.jsx";
 
 const POST_AUTH_ROUTE_KEY = "arcdraw:post-auth-route";
 
@@ -140,7 +141,7 @@ export default function App() {
   } else if (route === "/developer" || route.startsWith("/developer/")) {
     content = <DeveloperPortal route={route} navigate={navigate} onBack={() => navigate("/")} onSignIn={() => openAuth(route)} user={user} isAuthenticated={isAuthenticated} />;
   } else if (route === "/project") {
-    content = isLoading ? <div className="editor-loading">Checking your workspace session…</div> : session ? (
+    content = isLoading ? <PageLoader label="Checking your workspace session…" /> : session ? (
       <EcosystemHub
         user={user || { id: "local-guest", name: "You", email: "", avatarUrl: null }}
         guestId={session.guestId}
@@ -150,7 +151,7 @@ export default function App() {
         onOpenDeveloper={openDeveloper}
         onSignIn={() => openAuth("/project")}
       />
-    ) : <div className="editor-loading">Opening your local workspace…</div>;
+    ) : <PageLoader label="Opening your local workspace…" />;
   } else if (route === "/workspace") {
     content = session ? (
       <Workspace

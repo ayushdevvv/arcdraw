@@ -37,7 +37,10 @@ jobs:
 
       - name: Install frontend dependencies
         working-directory: frontend
-        run: npm ci --no-audit --no-fund
+        env:
+          SKIP_SHERPA_DOWNLOAD: "1"
+          SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS: "1"
+        run: npm install --no-audit --no-fund
 
       - name: Build ArcDraw renderer
         working-directory: frontend

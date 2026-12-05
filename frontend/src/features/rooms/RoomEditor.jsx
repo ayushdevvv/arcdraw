@@ -5,7 +5,7 @@ import {
   House, Check, ChevronDown, Download, FileJson, FileText, GitCommit, History,
   Image, StickyNote, LoaderCircle, MoreHorizontal, Share2, WifiOff, CloudUpload, ListTodo, Sparkles, PanelsTopLeft,
   Moon, Sun, Pencil, Presentation, MousePointer2, Hand, Square, Diamond, Circle, MoveUpRight, Minus, PenLine, Type, ImagePlus, Eraser, Layers,
-  SquareKanban, WandSparkles, Palette, Frame, Brush, MessageCircle, Grid3x3, Trash2, GitPullRequest, GitMerge, SlidersHorizontal, Zap, LogIn
+  SquareKanban, WandSparkles, Palette, Frame, Brush, MessageCircle, Grid3x3, Trash2, GitPullRequest, GitMerge, SlidersHorizontal, Zap, LogIn, Mic
 } from "lucide-react";
 import Drawer from "../../components/Drawer.jsx";
 import Menu from "../../components/Menu.jsx";
@@ -21,6 +21,7 @@ import { listRoomProjectItems, saveRoomProjectItem, deleteRoomProjectItem, merge
 import RoomNotesPanel from "../notes/RoomNotesPanel.jsx";
 import RoomProjectPanel from "./RoomProjectPanel.jsx";
 import RoomAgentPanel from "./RoomAgentPanel.jsx";
+import RoomVoicePanel from "./RoomVoicePanel.jsx";
 import RoomDesignPanel from "./RoomDesignPanel.jsx";
 import ThemeToggle from "../../components/ThemeToggle.jsx";
 import { useTheme } from "../../theme/ThemeContext.jsx";
@@ -908,6 +909,11 @@ export default function RoomEditor({ guestId, boardId, shareToken = null, onBack
     setRightPanel((current) => current === "agent" ? null : "agent");
   };
 
+  const handleOpenVoice = () => {
+    if (board?.kind === "notes") return;
+    setRightPanel((current) => current === "voice" ? null : "voice");
+  };
+
   const projectItemPatch = (before, after) => {
     if (!before) return after;
     const fields = [
@@ -1481,6 +1487,7 @@ export default function RoomEditor({ guestId, boardId, shareToken = null, onBack
       <button className={`room-dock-btn ${rightPanel === "discussion" ? "is-active" : ""}`} type="button" data-tip="Discussion" aria-label="Discussion" onClick={togglePanel("discussion")}><MessageCircle size={20} strokeWidth={1.7} />{discussion.messages.length + discussion.comments.filter((item) => !item.resolved).length > 0 && <b>{discussion.messages.length + discussion.comments.filter((item) => !item.resolved).length}</b>}</button>
       <button className={`room-dock-btn ${rightPanel === "project" ? "is-active" : ""}`} type="button" data-tip="Project" aria-label="Project" onClick={handleOpenProject}><SquareKanban size={20} strokeWidth={1.7} />{taskCount > 0 && <b>{taskCount}</b>}</button>
       <button className={`room-dock-btn ${rightPanel === "agent" ? "is-active" : ""}`} type="button" data-tip="Agent" aria-label="Agent" onClick={handleOpenAgent}><WandSparkles size={20} strokeWidth={1.7} /></button>
+      {!isNotesRoom && <button className={`room-dock-btn ${rightPanel === "voice" ? "is-active" : ""}`} type="button" data-tip="Voice creation" aria-label="Voice creation" aria-pressed={rightPanel === "voice"} onClick={handleOpenVoice}><Mic size={20} strokeWidth={1.7} /></button>}
       {!isNotesRoom && <button className={`room-dock-btn ${rightPanel === "studio" ? "is-active" : ""}`} type="button" data-tip="Studio" aria-label="Studio" onClick={togglePanel("studio")}><Palette size={20} strokeWidth={1.7} /></button>}
       {!isNotesRoom && <button className="room-dock-btn" type="button" data-tip="Present" aria-label="Present" onClick={startPresentation}><Presentation size={20} strokeWidth={1.7} /></button>}
       {(board.cloudId || (isAuthenticated && !board.cloudId)) && <span className="room-dock-sep" />}
@@ -1908,7 +1915,7 @@ export default function RoomEditor({ guestId, boardId, shareToken = null, onBack
 
   const panelNode = rightPanel ? (
     <>
-    <button className={"sheet-scrim" + (rightPanel === "discussion" ? " is-clear" : "")} type="button" aria-label="Close panel" onClick={closePanel} />
+    <button className={"sheet-scrim" + (["discussion", "voice"].includes(rightPanel) ? " is-clear" : "")} type="button" aria-label="Close panel" onClick={closePanel} />
     <div className={"room-panel room-panel-" + rightPanel}>
       {rightPanel === "discussion" && (
         <DiscussionPanel
@@ -1938,6 +1945,18 @@ export default function RoomEditor({ guestId, boardId, shareToken = null, onBack
           onSave={handleSaveProjectItem}
           onDelete={handleDeleteProjectItem}
           onOpenLink={handleOpenProjectLink}
+        />
+      )}
+      {rightPanel === "voice" && !isNotesRoom && (
+        <RoomVoicePanel
+          room={board}
+          elements={sceneElements}
+          selectedElementIds={selectedElementIds}
+          readOnly={readOnly}
+          isAuthenticated={isAuthenticated}
+          onRequireAccount={requireAgentAccount}
+          onApplyDesign={applyGeneratedDesign}
+          onClose={closePanel}
         />
       )}
       {rightPanel === "agent" && (

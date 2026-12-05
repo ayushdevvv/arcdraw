@@ -14,11 +14,11 @@ import "./auth.css";
 import "./home.css";
 import "./landing.css";
 import "./workspace.css";
-import "./pages/ecosystem.css";
 import "./editor.css";
 import "./polish.css";
 import "./ui-refresh.css";
 import "./theme-refine.css";
+import "./pages/project-space.css";
 import { removeOldServiceWorker } from "./utils/removeOldServiceWorker.js";
 
 removeOldServiceWorker();

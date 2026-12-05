@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, safeStorage, shell } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu, Notification, safeStorage, session, shell } from "electron";
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -602,6 +602,21 @@ if (!gotLock) {
 
   app.whenReady().then(async () => {
     app.setAppUserModelId("com.arcdraw.desktop");
+    // Voice creation uses getUserMedia in the local renderer. Grant only
+    // audio-only media requests originating from ArcDraw's own loopback UI.
+    session.defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+      let ownRenderer = false;
+      try { ownRenderer = new URL(webContents.getURL()).origin === LOCAL_ORIGIN; } catch { /* deny unknown origins */ }
+      const mediaTypes = details?.mediaTypes || [];
+      const audioOnly = permission === "media" && mediaTypes.includes("audio") && !mediaTypes.includes("video");
+      callback(Boolean(ownRenderer && audioOnly));
+    });
+    session.defaultSession.setPermissionCheckHandler((webContents, permission, requestingOrigin, details) => {
+      let ownRenderer = false;
+      try { ownRenderer = new URL(requestingOrigin).origin === LOCAL_ORIGIN; } catch { /* deny unknown origins */ }
+      const mediaTypes = details?.mediaTypes || [];
+      return Boolean(ownRenderer && permission === "media" && mediaTypes.includes("audio") && !mediaTypes.includes("video"));
+    });
     loadVault();
     try {
       localServer = await startLocalServer();

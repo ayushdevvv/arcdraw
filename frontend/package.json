@@ -29,7 +29,9 @@
     "react-dom": "19.3.1",
     "socket.io-client": "4.8.4",
     "y-indexeddb": "9.0.12",
-    "yjs": "13.6.33"
+    "yjs": "13.6.33",
+    "@siteed/sherpa-onnx.rn": "2.0.2",
+    "kokoro-js": "1.2.1"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "6.2.1",
