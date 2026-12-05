@@ -49,6 +49,10 @@ SKIP_SHERPA_DOWNLOAD=1
 SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS=1
 ```
 
+The frontend `.npmrc` also sets `onnxruntime-node-install-cuda=skip`. This prevents the transitive `onnxruntime-node` 1.21.x installer from attempting to download its optional Linux CUDA execution-provider archive during Vercel's dependency installation. The browser app uses ONNX Runtime Web/WASM and does not use the Node CUDA provider. Keep this setting in `.npmrc`; it is not one of the Vercel environment variables.
+
+**Vercel setup:** add `SKIP_SHERPA_DOWNLOAD=1` and `SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS=1` under Project Settings → Environment Variables for Production and Preview (and Development if you use Vercel Development). Local PowerShell `$env:` assignments only affect that terminal session and do not configure Vercel. Redeploy after adding or changing environment variables.
+
 After adding the Sherpa and Kokoro dependencies, run `npm install` in `frontend/` once to refresh `frontend/package-lock.json` before using `npm ci` in CI or committing the lockfile.
 
 Build and preview the production app:
