@@ -22,6 +22,8 @@ import {
   createEcosystemWorkspace, createEcosystemDirectMessage, getEcosystemWorkspaceTasks, setActiveEcosystemWorkspace,
   createEcosystemTeam, addEcosystemTeamMember, archiveEcosystemTeam, linkEcosystemGithubRepository, createEcosystemProjectDocument, updateEcosystemProjectDocument, archiveEcosystemProjectDocument, listEcosystemBoards, linkEcosystemProjectBoard, unlinkEcosystemProjectBoard, setEcosystemLocalMode
 } from "../services/ecosystemService.js";
+import ArcMark from "../components/ArcMark.jsx";
+import ThemeToggle from "../components/ThemeToggle.jsx";
 import "./ecosystem.css";
 
 const tabs = [
@@ -546,20 +548,21 @@ export default function EcosystemHub({ user, guestId, localMode = false, onBackW
 
   return <main className="eco-shell">
     <aside className="eco-sidebar">
-      <div className="eco-brand-row"><div className="eco-brand-mark">A</div><strong>arcdraw</strong><span className="eco-brand-tag">PROJECTS</span></div>
+      <button className="brand-lockup wk-brand" type="button" onClick={onBackWorkspace}><ArcMark /><span>arcdraw</span></button>
+      <button className="primary-button wk-new" type="button" onClick={() => setShowProjectForm((value) => !value)}><Plus size={16}/> New project</button>
       <div className="eco-workspace-card"><div className="eco-workspace-avatar">{initials(overview?.workspace?.name)}</div><div><strong>{overview?.workspace?.name || "My workspace"}</strong><small>{overview?.workspace?.memberCount || 1} members · {overview?.workspace?.role || "member"}</small></div><button type="button" onClick={() => setWorkspaceEditing((value) => !value)} aria-label="Edit workspace"><Settings2 size={15}/></button></div>
       <div className="eco-workspace-switch"><select aria-label="Switch workspace" value={overview?.workspace?.id || ""} onChange={(event) => void handleSwitchWorkspace(event.target.value)}>{(overview?.workspaces || []).map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}</select><button type="button" onClick={() => setWorkspaceCreateOpen((value) => !value)} title="Create workspace" aria-label="Create workspace"><Plus size={14}/></button></div>
       {workspaceCreateOpen && <form className="eco-inline-workspace" onSubmit={handleCreateWorkspace}><input autoFocus value={workspaceCreateName} onChange={(event) => setWorkspaceCreateName(event.target.value)} placeholder="New workspace name" maxLength={80} aria-label="New workspace name"/><button type="submit" aria-label="Create workspace"><Check size={15}/></button></form>}
       {workspaceEditing && <form className="eco-inline-workspace" onSubmit={handleSaveWorkspaceName}><input value={workspaceName} onChange={(event) => setWorkspaceName(event.target.value)} maxLength={80} aria-label="Workspace name"/><button type="submit" aria-label="Save workspace name"><Check size={15}/></button></form>}
       <nav className="eco-nav" aria-label="Workspace">
-        <span className="eco-sidebar-label">WORKSPACE</span>
+        <p className="wk-group-title">Workspace</p>
         {wsNav.map((item) => <button key={item.id} type="button" className={!projectId && tab === item.id ? "active" : ""} onClick={() => { setProjectId(""); setTab(item.id); }}>{item.icon}<span>{item.label}</span></button>)}
         <button type="button" onClick={onOpenDeveloper}><Code2 size={15}/><span>Developers</span><ArrowUpRight size={12}/></button>
       </nav>
-      <div className="eco-sidebar-section"><div className="eco-sidebar-head"><span className="eco-sidebar-label">PROJECTS</span><button className="eco-mini-add" type="button" onClick={() => setShowProjectForm((value) => !value)} aria-label="New project"><Plus size={14}/></button></div><label className="eco-project-search"><Search size={13}/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a project"/></label>
+      <div className="eco-sidebar-section"><div className="eco-sidebar-head"><p className="wk-group-title">Projects</p><button className="wk-mini" type="button" onClick={() => setShowProjectForm((value) => !value)} aria-label="New project"><Plus size={14}/></button></div><label className="eco-project-search"><Search size={13}/><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Find a project"/></label>
         <div className="eco-project-list">{visibleProjects.map((item) => <div key={item.id} className="eco-project-group"><button type="button" className={`eco-project-nav ${item.id === projectId ? "active" : ""}`} onClick={() => { setProjectId(item.id); setTab("overview"); }}><span className="eco-project-dot" style={{ background: item.color || "#555" }}/><span>{item.name}</span><small>{item.key}</small></button>{item.id === projectId && <div className="eco-subnav">{projectNav.map((entry) => <button key={entry.id} type="button" className={tab === entry.id ? "active" : ""} onClick={() => setTab(entry.id)}>{entry.icon}<span>{entry.label}</span></button>)}</div>}</div>)}{!visibleProjects.length && <p className="eco-sidebar-empty">No projects yet.</p>}</div>
       </div>
-      <div className="eco-sidebar-bottom"><div className="eco-user-chip"><span>{initials(user?.name || user?.email)}</span><div><strong>{user?.name || "Your account"}</strong><small>{user?.email || "Browser workspace"}</small></div></div></div>
+      <div className="eco-sidebar-bottom"><div className="wk-status"><ThemeToggle compact /></div><div className="eco-user-chip"><span>{initials(user?.name || user?.email)}</span><div><strong>{user?.name || "Your account"}</strong><small>{user?.email || "Browser workspace"}</small></div></div></div>
     </aside>
 
     <section className="eco-main">
