@@ -93,3 +93,19 @@ and reload Chrome once so the updated service worker can take control.
 Production OAuth attempt cookies use `SameSite=None; Secure` and local HTTP
 uses `SameSite=Lax`; their callback path and expiry are preserved and cleared
 with matching cookie attributes.
+
+
+## Desktop Google/GitHub OAuth shows "Cross-site desktop request blocked"
+
+The desktop OAuth flow uses the system browser and returns through the exact
+loopback URL `http://127.0.0.1:43127/oauth/callback`. Chromium correctly marks
+that navigation as `Sec-Fetch-Site: cross-site` because it came from Google or
+GitHub. The desktop bridge therefore exempts only this exact GET navigation
+when its Host header is `127.0.0.1:43127` and the network peer is loopback.
+The callback must still match the in-memory, one-time OAuth state using a
+constant-time comparison before the desktop handoff code is exchanged. All
+other cross-origin and cross-site requests remain blocked.
+
+If sign-in fails after an upgrade, install the matching desktop release and
+confirm the backend deployment contains `POST /api/v1/auth/desktop/exchange`.
+Do not expose port 43127 to the LAN or change the loopback Host validation.

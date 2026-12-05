@@ -3,11 +3,17 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { randomBytes, timingSafeEqual } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { Readable } from "node:stream";
 import httpProxy from "http-proxy";
 import electronUpdater from "electron-updater";
 import { resolveAutoUpdater } from "./updater-interop.mjs";
+import {
+  claimDesktopOAuthCallback,
+  desktopRequestBlockReason,
+  isLoopbackAddress,
+  isTrustedDesktopOAuthCallbackNavigation
+} from "./oauth-callback-security.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const autoUpdater = resolveAutoUpdater(electronUpdater);
@@ -34,13 +40,6 @@ const socketProxy = httpProxy.createProxyServer({ target: SOCKET_ORIGIN, changeO
 
 function log(...args) {
   console.log("[ArcDraw Desktop]", ...args);
-}
-
-function equalState(a, b) {
-  if (typeof a !== "string" || typeof b !== "string") return false;
-  const left = Buffer.from(a);
-  const right = Buffer.from(b);
-  return left.length === right.length && timingSafeEqual(left, right);
 }
 
 function vaultPath() {
@@ -309,11 +308,6 @@ function serveStatic(request, response, pathname) {
   fs.createReadStream(filePath).pipe(response);
 }
 
-function loopbackRequest(request) {
-  const remote = String(request.socket.remoteAddress || "");
-  return remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
-}
-
 function oauthCallbackPage(success, message) {
   const safeMessage = String(message || "").replace(/[&<>\"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[character]));
   const title = success ? "ArcDraw is ready" : "Sign in wasn't completed";
@@ -321,23 +315,53 @@ function oauthCallbackPage(success, message) {
   return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title><style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#111;color:#f5f5f5;font:15px/1.5 Inter,system-ui,sans-serif}.card{max-width:440px;margin:24px;padding:36px;border:1px solid #303030;border-radius:22px;background:#1a1a1a;text-align:center}.mark{width:44px;height:44px;border-radius:14px;margin:0 auto 22px;background:${color};display:grid;place-items:center;color:#111;font-weight:800;font-size:22px}.muted{color:#a3a3a3}</style></head><body><main class="card"><div class="mark">A</div><h2>${title}</h2><p class="muted">${safeMessage}</p><p class="muted">You can close this browser tab and return to ArcDraw Desktop.</p></main></body></html>`;
 }
 
+function finishOAuthAttempt(pending, error, result) {
+  if (!pending) return;
+  clearTimeout(pending.timeout);
+  if (pendingOAuth === pending) pendingOAuth = null;
+  if (error) pending.reject(error);
+  else pending.resolve(result);
+}
+
+function sendOAuthCallbackPage(response, success, message, statusCode = 200) {
+  response.writeHead(statusCode, {
+    "Content-Type": "text/html; charset=utf-8",
+    "Cache-Control": "no-store, max-age=0",
+    ...securityHeaders()
+  });
+  return response.end(oauthCallbackPage(success, message));
+}
+
 async function completeOAuthCallback(request, response, url) {
-  if (!loopbackRequest(request) || !pendingOAuth) return writeJson(response, 404, { message: "No desktop sign-in is waiting." });
-  const incomingState = url.searchParams.get("state") || "";
-  if (!equalState(incomingState, pendingOAuth.state)) {
-    response.writeHead(400, { "Content-Type": "text/html; charset=utf-8", ...securityHeaders() });
-    return response.end(oauthCallbackPage(false, "The sign-in response could not be verified. Start again from ArcDraw Desktop."));
+  if (!isLoopbackAddress(request.socket.remoteAddress) || !pendingOAuth) {
+    return writeJson(response, 404, { message: "No desktop sign-in is waiting." });
   }
-  const error = url.searchParams.get("error");
-  const code = url.searchParams.get("code");
-  if (error || !code) {
-    const message = error === "access_denied" ? "The provider sign-in was cancelled." : "The provider could not complete sign-in. Please try again.";
-    const pending = pendingOAuth;
-    pendingOAuth = null;
-    clearTimeout(pending.timeout);
-    pending.reject(new Error(message));
-    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...securityHeaders() });
-    return response.end(oauthCallbackPage(false, message));
+
+  const pending = pendingOAuth;
+  const claim = claimDesktopOAuthCallback(pending, url);
+  if (!claim.ok) {
+    return sendOAuthCallbackPage(response, false, claim.message, claim.statusCode);
+  }
+  clearTimeout(pending.timeout);
+
+  if (claim.invalidParameters) {
+    const message = "The provider returned an invalid sign-in response. Please try again.";
+    finishOAuthAttempt(pending, new Error(message));
+    return sendOAuthCallbackPage(response, false, message, 400);
+  }
+
+  const { providerError, code } = claim;
+  if (providerError || !code) {
+    const message = providerError === "access_denied"
+      ? "The provider sign-in was cancelled."
+      : "The provider could not complete sign-in. Please try again.";
+    finishOAuthAttempt(pending, new Error(message));
+    return sendOAuthCallbackPage(response, false, message);
+  }
+  if (code.length > 2048) {
+    const message = "The provider returned an invalid sign-in code. Please start again.";
+    finishOAuthAttempt(pending, new Error(message));
+    return sendOAuthCallbackPage(response, false, message, 400);
   }
 
   try {
@@ -352,42 +376,35 @@ async function completeOAuthCallback(request, response, url) {
       throw new Error(payload.error?.message || payload.message || "ArcDraw could not complete the desktop sign-in.");
     }
     saveDesktopSession(payload.desktopSession, payload.user);
-    const pending = pendingOAuth;
-    pendingOAuth = null;
-    clearTimeout(pending.timeout);
-    pending.resolve({ success: true, user: payload.user });
+    finishOAuthAttempt(pending, null, { success: true, user: payload.user });
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send("desktop:auth-changed", payload.user);
       if (mainWindow.isMinimized()) mainWindow.restore();
       mainWindow.focus();
     }
-    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...securityHeaders() });
-    return response.end(oauthCallbackPage(true, "Your ArcDraw account is connected. Return to the desktop app."));
+    return sendOAuthCallbackPage(response, true, "Your ArcDraw account is connected. Return to the desktop app.");
   } catch (cause) {
-    const pending = pendingOAuth;
-    pendingOAuth = null;
-    if (pending) {
-      clearTimeout(pending.timeout);
-      pending.reject(cause);
-    }
-    response.writeHead(200, { "Content-Type": "text/html; charset=utf-8", ...securityHeaders() });
-    return response.end(oauthCallbackPage(false, cause.message));
+    finishOAuthAttempt(pending, cause);
+    return sendOAuthCallbackPage(response, false, cause.message || "ArcDraw could not complete the desktop sign-in.");
   }
 }
 
 function startLocalServer() {
   const server = http.createServer(async (request, response) => {
     const url = new URL(request.url || "/", LOCAL_ORIGIN);
-    const requestOrigin = request.headers.origin;
-    const fetchSite = request.headers["sec-fetch-site"];
-    if (request.headers.host !== `${HOST}:${PORT}`) return writeJson(response, 403, { message: "Invalid desktop host." });
-    if (requestOrigin && requestOrigin !== LOCAL_ORIGIN) return writeJson(response, 403, { message: "Cross-origin desktop request blocked." });
-    if (fetchSite && fetchSite !== "same-origin" && fetchSite !== "none") return writeJson(response, 403, { message: "Cross-site desktop request blocked." });
+    const blockReason = desktopRequestBlockReason(request, url, LOCAL_ORIGIN, `${HOST}:${PORT}`);
+    if (blockReason) return writeJson(response, 403, { message: blockReason });
+
+    // OAuth returns from Google/GitHub through a cross-site top-level GET.
+    // This is the only request allowed by desktopRequestBlockReason to cross
+    // the Origin/Fetch Metadata guard, and it still requires loopback + state.
+    if (isTrustedDesktopOAuthCallbackNavigation(request, url, `${HOST}:${PORT}`)) {
+      return completeOAuthCallback(request, response, url);
+    }
     if (url.pathname.startsWith(API_PREFIX)) return proxyApiRequest(request, response, url);
     if (url.pathname === "/socket.io" || url.pathname.startsWith("/socket.io/")) {
       return socketProxy.web(request, response, { target: SOCKET_ORIGIN, changeOrigin: true, secure: true });
     }
-    if (url.pathname === "/oauth/callback" && request.method === "GET") return completeOAuthCallback(request, response, url);
     if (url.pathname === "/desktop-health") return writeJson(response, 200, { status: "ready", version: app.getVersion() });
     return serveStatic(request, response, url.pathname);
   });
@@ -451,17 +468,16 @@ async function beginOAuth(provider) {
       pendingOAuth = null;
       reject(new Error("Sign-in timed out. Return to ArcDraw Desktop and try again."));
     }, 3 * 60 * 1000);
-    pendingOAuth = { state, resolve, reject, timeout };
+    pendingOAuth = { state, resolve, reject, timeout, processing: false };
   });
 
   try {
     await shell.openExternal(startUrl.toString());
   } catch (error) {
-    if (pendingOAuth?.state === state) {
-      clearTimeout(pendingOAuth.timeout);
-      pendingOAuth = null;
+    const pending = pendingOAuth;
+    if (pending?.state === state) {
+      finishOAuthAttempt(pending, new Error(`Could not open your default browser: ${error.message}`));
     }
-    throw new Error(`Could not open your default browser: ${error.message}`);
   }
   return resultPromise;
 }

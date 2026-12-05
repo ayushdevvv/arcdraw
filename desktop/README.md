@@ -53,8 +53,8 @@ Before publishing, deploy the matching `backend` source to Render and the matchi
 The repository includes `.github/workflows/release-desktop.yml`. Push the completed source to `ayushdevvv/arcdraw`, then create and push a version tag matching the `desktop/package.json` version:
 
 ```powershell
-git tag v0.16.7
-git push origin v0.16.7
+git tag v0.16.8
+git push origin v0.16.8
 ```
 
 GitHub Actions builds the Windows renderer and NSIS installer on `windows-latest`, then publishes `ArcDraw-Setup.exe` and Electron update metadata to the GitHub release using the repository's built-in `GITHUB_TOKEN`.
@@ -96,3 +96,19 @@ Guest-only rooms created in a separate browser profile are not magically transfe
 The renderer runs with `nodeIntegration: false`, `contextIsolation: true`, sandboxing and web security enabled. Tokens are never placed in renderer local storage. The loopback bridge rejects cross-origin requests and only accepts its own host. OAuth is performed in the system browser rather than an embedded provider webview.
 
 The first Windows release is not Authenticode-signed because no publisher certificate has been supplied. Windows SmartScreen may show an unknown-publisher warning. Do not disable Windows security controls; install only from the official ArcDraw release page.
+
+
+## Desktop OAuth callback security
+
+Google and GitHub are opened in the user's system browser. The provider returns
+to `http://127.0.0.1:43127/oauth/callback`. That top-level navigation is
+expected to carry cross-site Fetch Metadata. The local bridge allows only this
+exact loopback GET route before applying the normal cross-site request guard;
+the handler requires an active login attempt and verifies its random state
+using a constant-time comparison. Duplicate callback processing is rejected,
+and the backend handoff code remains short-lived and single-use.
+
+The desktop test suite covers loopback recognition, the OAuth navigation
+exception, non-loopback rejection, exact path/method checks, and preservation
+of the cross-site block for normal app/API requests. Run `npm test` from this
+directory before packaging.
