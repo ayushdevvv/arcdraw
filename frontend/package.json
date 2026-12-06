@@ -1,7 +1,7 @@
 {
   "name": "arcdraw-client",
   "private": true,
-  "version": "0.16.9",
+  "version": "1.1.0",
   "type": "module",
   "engines": {
     "node": "22.x"

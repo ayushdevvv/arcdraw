@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const required = [
+  "VERSION",
   "frontend/package.json",
   "frontend/package-lock.json",
   "frontend/vercel.json",
@@ -36,6 +37,9 @@ const renderText = fs.readFileSync(path.join(root, "backend/render.yaml"), "utf8
 if (!/^\s+rootDir:\s*backend\s*$/m.test(renderText)) failures.push("Render Blueprint rootDir must remain backend.");
 if (!/^\s+startCommand:\s*npm start\s*$/m.test(renderText)) failures.push("Render startCommand must remain npm start.");
 
+const releaseVersion = fs.readFileSync(path.join(root, "VERSION"), "utf8").trim();
+if (!/^\d+\.\d+\.\d+$/.test(releaseVersion)) failures.push("VERSION must contain a semantic version such as 1.1.0.");
+
 const appPackages = {};
 for (const dir of ["frontend", "backend", "desktop"]) {
   const pkg = JSON.parse(fs.readFileSync(path.join(root, dir, "package.json"), "utf8"));
@@ -44,6 +48,9 @@ for (const dir of ["frontend", "backend", "desktop"]) {
 }
 if (appPackages.frontend?.version !== appPackages.desktop?.version) {
   failures.push("Frontend and desktop release versions must stay aligned.");
+}
+if (appPackages.frontend?.version !== releaseVersion || appPackages.desktop?.version !== releaseVersion) {
+  failures.push("VERSION, frontend/package.json and desktop/package.json must stay aligned.");
 }
 const frontendLock = JSON.parse(fs.readFileSync(path.join(root, "frontend/package-lock.json"), "utf8"));
 if (frontendLock.version !== appPackages.frontend.version || frontendLock.packages?.[""]?.version !== appPackages.frontend.version) {

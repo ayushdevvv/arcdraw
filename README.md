@@ -57,13 +57,17 @@ Everything is local first. You can start a Board with no account, and sign in la
 
 ## Version and milestone
 
-**Current milestone: ArcDraw Desktop v0.16.9, Voice Agent production release.** It continues the Workspace Ecosystem v0.16.8 release line with the desktop package version aligned at v0.16.9.
+**Current release: ArcDraw 1.1.0 (`v1.1.0`).** The product version is aligned across the web and Windows desktop packages. The API server and SDK packages retain their own independent package versions.
 
-What changed in this release:
+Release highlights:
 
-- Voice Agent hardened for production: local Moonshine speech recognition, separate conversational model (`AI_VOICE_MODEL`), streamed replies, queued requests while an action runs, and spoken replies through the system SpeechSynthesis engine.
-- **Human approval fixed.** The approval panel now shows one clear **Accept** button and one clear **Reject** button side by side. Buttons are sharp rectangles in solid green and red, work in light and dark themes, and are keyboard accessible. You can also say "accept" or "reject" out loud.
+- A connected creative workspace with Projects, Boards, Notes and Tasks.
+- Voice Agent with local Moonshine WebAssembly speech recognition, conversational routing, application actions with human approval, and spoken replies through the browser SpeechSynthesis engine.
+- Design Agent with editable canvas output, plus Yjs-powered real-time collaboration, sharing, and commit/review workflows.
+- Windows desktop application, Figma integration source, Developer API, and JavaScript/React/Python SDK source packages.
 - Product walkthrough poster and a documented launch-video location are included. Add the final MP4 under `docs/media/` before publishing.
+
+The matching desktop release tag is `v1.1.0`; the GitHub Actions release workflow checks this against `desktop/package.json` before publishing the installer.
 
 ## Architecture at a glance
 

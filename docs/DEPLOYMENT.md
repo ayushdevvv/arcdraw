@@ -29,4 +29,4 @@ Production secrets remain configured in the hosting provider dashboards. The tem
 
 ## Deployment changes for this repository layout
 
-None are required for the current Vercel and Render roots. The web and API directories remain in their original locations. A desktop release still requires a matching tag for the version in `desktop/package.json`; the current desktop version is `0.16.9`.
+None are required for the current Vercel and Render roots. The web and API directories remain in their original locations. A desktop release still requires a matching tag for the version in `desktop/package.json`; the current desktop version is `1.1.0`, so the matching release tag is `v1.1.0`.
