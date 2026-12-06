@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { CircleAlert, CircleCheck, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
+import { Check, CircleAlert, Info, LoaderCircle, TriangleAlert, X } from "lucide-react";
 import { subscribe, getToasts, dismissToast } from "./toastStore.js";
 import "./toast.css";
 
 function iconFor(type) {
-  if (type === "success") return <CircleCheck size={17} strokeWidth={2.2} />;
+  if (type === "success") return <Check size={15} strokeWidth={2.6} />;
   if (type === "error") return <CircleAlert size={17} strokeWidth={2.2} />;
   if (type === "warning") return <TriangleAlert size={17} strokeWidth={2.2} />;
   if (type === "loading") return <LoaderCircle size={17} strokeWidth={2.2} className="arc-toast-spin" />;
@@ -36,15 +36,14 @@ function ToastItem({ item, paused }) {
   }
 
   return (
-    <div className={"arc-toast arc-toast-" + item.type + (paused ? " is-paused" : "")} role={item.type === "error" ? "alert" : "status"}>
-      <span className="arc-toast-icon">{iconFor(item.type)}</span>
+    <div className={"arc-toast arc-toast-" + item.type + (paused ? " is-paused" : "")} role={item.type === "error" ? "alert" : "status"} aria-live={item.type === "error" ? "assertive" : "polite"}>
+      <span className={"arc-toast-icon arc-toast-icon-" + item.type}>{iconFor(item.type)}</span>
       <div className="arc-toast-body">
         <p className="arc-toast-message">{item.message}{item.count > 1 && <b className="arc-toast-count">{item.count}</b>}</p>
         {item.description && <p className="arc-toast-description">{item.description}</p>}
       </div>
       {item.action && <button className="arc-toast-action" type="button" onClick={handleAction}>{item.action.label}</button>}
       <button className="arc-toast-close" type="button" onClick={handleDismiss} aria-label="Dismiss notification"><X size={15} /></button>
-      {item.duration !== null && <span className="arc-toast-bar" key={item.stamp} style={{ animationDuration: item.duration + "ms" }} aria-hidden="true" />}
     </div>
   );
 }
@@ -57,7 +56,7 @@ export default function Toaster() {
   function handleLeave() { setPaused(false); }
 
   return (
-    <div className="arc-toaster" role="region" aria-label="Notifications" onMouseEnter={handleEnter} onMouseLeave={handleLeave} onFocus={handleEnter} onBlur={handleLeave}>
+    <div className="arc-toaster" role="region" aria-label="Notifications" aria-live="polite" onMouseEnter={handleEnter} onMouseLeave={handleLeave} onFocus={handleEnter} onBlur={handleLeave}>
       {toasts.map(function (item) { return <ToastItem key={item.key} item={item} paused={paused} />; })}
     </div>
   );

@@ -52,6 +52,7 @@ const envSchema = z.object({
   AI_API_KEY: optionalString,
   AI_API_BASE_URL: z.preprocess((value) => value === "" ? undefined : value, z.string().url().optional()),
   AI_MODEL: z.string().default("openai/gpt-oss-120b"),
+  AI_VOICE_MODEL: z.string().default("openai/gpt-oss-20b"),
   AI_REQUEST_TIMEOUT_MS: z.coerce.number().int().min(10000).max(120000).default(120000)
 });
 

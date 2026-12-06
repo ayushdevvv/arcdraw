@@ -1,5 +1,19 @@
 import { API_BASE_URL, apiFetch } from "./apiClient.js";
 
+
+export function getFriendlyAgentError(error, fallback = "ArcDraw is busy right now. Please try again in a moment.") {
+  const status = Number(error?.status || error?.statusCode || 0);
+  const code = String(error?.code || "").toUpperCase();
+  const raw = String(error?.message || "").trim();
+  if (error?.name === "AbortError" || code === "AGENT_CANCELLED" || code === "VOICE_CANCELLED") return "That request was cancelled.";
+  if (status === 401 || status === 403 || /AUTH_REQUIRED|UNAUTHORIZED/.test(code)) return "Your session needs to be refreshed. Please sign in again.";
+  if (status === 429 || status >= 500 || /TIMEOUT|PROVIDER|MODEL_FAILED|MODEL_BUSY|AGENT_TIMEOUT|VOICE_TIMEOUT/.test(code)) return "ArcDraw is busy right now. Please try again in a moment.";
+  if (/groq|provider|model(?:\s+api)?\s+(?:failed|error|busy|unavailable)|couldn.t finish|could not finish|failed to (?:complete|generate|finish)|generation failed|upstream error|request failed/i.test(raw)) return "ArcDraw is busy right now. Please try again in a moment.";
+  if (/failed to fetch|network|couldn.t connect|could not connect/i.test(raw)) return "ArcDraw couldn't connect just now. Please check your connection and try again.";
+  if (raw && raw.length <= 180 && !/(typeerror|referenceerror|syntaxerror|undefined|not a function|not defined|node_modules|\bat\s+\S+:\d+)/i.test(raw)) return raw;
+  return fallback;
+}
+
 function createStreamError(message, extra = {}) {
   const error = new Error(message || "The Design Agent could not complete this request.");
   Object.assign(error, extra);

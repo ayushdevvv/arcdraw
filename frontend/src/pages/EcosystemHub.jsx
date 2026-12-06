@@ -109,13 +109,13 @@ function Composer({ value, onChange, onSubmit, placeholder, replyTo, onCancelRep
   </form>;
 }
 
-export default function EcosystemHub({ user, guestId, localMode = false, onBackWorkspace, onOpenBoard, onOpenDeveloper, onSignIn }) {
+export default function EcosystemHub({ user, guestId, localMode = false, initialTab = "overview", onBackWorkspace, onOpenBoard, onOpenDeveloper, onSignIn }) {
   setEcosystemLocalMode(localMode);
   const [overview, setOverview] = useState(null);
   const [projectId, setProjectId] = useState("");
   const [projectData, setProjectData] = useState(null);
   const [workspaceTasks, setWorkspaceTasks] = useState([]);
-  const [tab, setTab] = useState("overview");
+  const [tab, setTab] = useState(initialTab);
   const [loading, setLoading] = useState(true);
   const [projectLoading, setProjectLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -190,6 +190,12 @@ export default function EcosystemHub({ user, guestId, localMode = false, onBackW
   }, []);
 
   useEffect(() => { void loadOverview(); }, [loadOverview]);
+  useEffect(() => {
+    const supported = ["overview", "boards", "tasks", "docs", "chat", "channels", "teams", "integrations"];
+    if (!supported.includes(initialTab)) return;
+    setProjectId("");
+    setTab(initialTab);
+  }, [initialTab]);
   useEffect(() => { if (projectId) { setProjectData((current) => current?.project?.id === projectId ? current : null); void loadProject(projectId); } else setProjectData(null); }, [projectId, loadProject]);
   useEffect(() => {
     if (!showProjectForm) return undefined;
@@ -833,7 +839,12 @@ export default function EcosystemHub({ user, guestId, localMode = false, onBackW
 
   const renderWelcome = () => <div className="ps-page ps-fill-page"><section className="ps-panel ps-fill"><EmptyState icon={<Boxes size={26}/>} title="Make work move in one place." text="Bring plans, boards, tasks and conversations into a shared workspace. Start by creating your first project." action={<button className="ps-btn is-primary" type="button" onClick={() => setShowProjectForm(true)}><Plus size={15}/> Create a project</button>} /></section></div>;
 
+  const renderProjectSectionPicker = () => <div className="ps-page ps-grid-home"><Panel eyebrow="PROJECT SPACE" title={`Choose a project for ${tab === "docs" ? "documents" : "boards"}`} text="These resources belong to a project. Choose where you'd like to work.">
+    {(overview?.projects || []).length ? <div className="ps-portfolio">{overview.projects.map((item) => <button key={item.id} type="button" onClick={() => { setProjectId(item.id); setTab(tab); }}><span className="ps-dot" style={{ background: item.color || "#555" }}/><span className="ps-portfolio-copy"><strong>{item.name}</strong><small>{item.key} · {statusLabels[item.status] || item.status}</small></span><ArrowUpRight size={15}/></button>)}</div> : <EmptyState icon={<FolderKanban size={22}/>} title="No projects yet" text="Create a project first, then add boards and documents to it." action={<button className="ps-btn is-primary" type="button" onClick={() => setShowProjectForm(true)}><Plus size={15}/> New project</button>} />}
+  </Panel></div>;
+
   const renderView = () => {
+    if (!projectId && ["boards", "docs"].includes(tab)) return renderProjectSectionPicker();
     if (projectId && PROJECT_TABS.includes(tab)) {
       if (projectPending) return <div className="ps-page ps-center"><Spinner size={40} label="Opening project…" /></div>;
       if (projectFailed) return <div className="ps-page ps-fill-page"><section className="ps-panel ps-fill"><EmptyState icon={<RefreshCw size={22}/>} title="Couldn't load this project" text="Check your connection and try again." action={<button className="ps-btn is-primary" type="button" onClick={() => void loadProject(projectId)}>Try again</button>} /></section></div>;

@@ -21,12 +21,14 @@ export function getToasts() {
   return toasts;
 }
 
-// Every toast stays for 9 seconds, except loading toasts which wait for their result.
-const TOAST_MS = 9000;
-
+// Compact, predictable durations: success/info are brief; errors stay long enough to read.
 function defaultDuration(type) {
   if (type === "loading") return null;
-  return TOAST_MS;
+  if (type === "success") return 2600;
+  if (type === "info") return 3000;
+  if (type === "error") return 5200;
+  if (type === "warning") return 4200;
+  return 3000;
 }
 
 function push(type, message, options) {

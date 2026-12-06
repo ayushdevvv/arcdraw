@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ArrowUp, Check, LayoutDashboard, LoaderCircle, LogIn, Presentation, RotateCcw, Smartphone, Sparkles, StickyNote, Wand2, X } from "lucide-react";
-import { generateRoomDesign } from "../../services/agentService.js";
+import { generateRoomDesign, getFriendlyAgentError } from "../../services/agentService.js";
 import "./room-agent.css";
 
 const IDEAS = [
@@ -171,7 +171,7 @@ export default function RoomAgentPanel({
       setProgress({ stage: "ready", title: "Ready", detail: "", progress: 100 });
     } catch (cause) {
       if (cause.code !== "AGENT_CANCELLED" && cause.name !== "AbortError") {
-        setError(cause.message || "The Design Agent couldn't finish this design.");
+        setError(getFriendlyAgentError(cause, "ArcDraw is busy right now. Please try again in a moment."));
         setErrorCode(cause.code || "");
       }
     } finally {
@@ -346,7 +346,7 @@ export default function RoomAgentPanel({
 
             {error && (
               <div className="ag-error" role="alert">
-                <strong>Couldn't finish</strong>
+                <strong>Try again shortly</strong>
                 <span>{error}</span>
                 {errorCode === "AUTH_REQUIRED" || /sign in again/i.test(error) ? <button className="ag-signin ag-signin-inline" type="button" onClick={handleSignIn}><LogIn size={14} /> Sign in</button> : null}
                 {errorCode === "AGENT_NOT_CONFIGURED" && <small>Add AI_API_KEY to the backend and redeploy.</small>}

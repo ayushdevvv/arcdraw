@@ -25,6 +25,7 @@ Configure these server-only variables in `backend/.env` and in Render:
 AI_API_KEY=your_groq_api_key
 AI_API_BASE_URL=https://api.groq.com/openai/v1
 AI_MODEL=openai/gpt-oss-120b
+AI_VOICE_MODEL=openai/gpt-oss-20b
 AI_REQUEST_TIMEOUT_MS=120000
 ```
 
@@ -56,15 +57,17 @@ Never use a `VITE_` prefix for the Groq key. The key must never reach the browse
 
 ## Voice Agent
 
-The Board room Voice Agent is the conversational layer; it is intentionally separate from the Design Agent. It can greet the user, answer ArcDraw product questions, explain Board, Notes, Design Studio, collaboration and wider workspace/project features, and use a bounded summary of the current Board (title, object count, selected objects and up to 45 object labels) when answering room-specific questions. Its conversational endpoint is `POST /api/v1/agent/voice`, authenticated like the other agent routes and protected by a separate per-IP voice rate limit. Conversation history is bounded to the latest eight turns.
+The Board room Voice Agent is the conversational layer; it is intentionally separate from the Design Agent. It can greet the user, answer ArcDraw product questions, explain Board, Notes, Design Studio, collaboration and wider workspace/project features, and use a bounded summary of the current Board (title, object count, selected objects and up to 24 object labels) when answering room-specific questions. Its conversational endpoint is `POST /api/v1/agent/voice`, authenticated like the other agent routes and protected by a separate per-IP voice rate limit. Conversation history is bounded to the latest six messages. It uses `AI_VOICE_MODEL` (default `openai/gpt-oss-20b`) for low-latency conversation, separately from `AI_MODEL` (default `openai/gpt-oss-120b`) used by the more involved Design Agent.
 
 Clear canvas-change instructions are routed by the client to the existing `POST /api/v1/agent/design` workflow. The Design Agent remains responsible for structured design generation and validation; the Voice Agent applies the returned design through RoomEditor and Yjs. The dedicated Design Agent panel remains separate and keeps its preview-and-approval workflow. The Voice Agent does not claim that a canvas change happened unless the design workflow returned and the client applied it. In a view-only room it can answer questions, but it explains that edit access is needed for changes.
 
 ### Local speech lifecycle and caching
 
-When a Board room opens, RoomEditor schedules a non-blocking idle task to warm Sherpa-ONNX's WebAssembly streaming recognizer and the Kokoro-82M speech synthesizer. This does not request microphone permission and does not block the canvas. The services are module-level singletons and are kept warm while the page remains open; ending a microphone session stops the media stream and resets ASR state instead of releasing/reloading the model. Kokoro/Transformers.js browser cache and the browser HTTP cache retain model and WASM assets across reloads. The Voice Agent panel therefore opens without starting a fresh model-download cycle when the browser still has the cache. Browser storage can still evict cached files, so the first visit or a cache eviction may require downloading models again.
+When a Board room opens, RoomEditor schedules a non-blocking warm-up for the Moonshine WebAssembly streaming speech recognizer. This does not request microphone permission and does not block the canvas. The recognizer is a module-level singleton and stays loaded while the Board page remains open; ending a microphone session stops the media stream without releasing the model. Moonshine's browser runtime caches its model assets where browser storage allows. Browser storage can still evict cached files, so the first visit or a cache eviction may require downloading model assets again.
 
-Spoken replies are split into short sentence chunks. While one chunk plays, the next is generated so long replies can begin speaking before all audio is synthesized. Greetings and simple acknowledgements use small local responses to avoid an unnecessary AI request. If Kokoro is still warming on a first visit, the browser/operating-system speech synthesizer is used as a fast first-reply fallback; once Kokoro is ready, normal replies use the local Kokoro voice. Other conversational questions use the server-side Groq-compatible model. Design requests still use the Design Agent graph and can take longer than ordinary conversation.
+Spoken replies use the browser/operating-system `SpeechSynthesis` engine, which avoids downloading a second text-to-speech model and can start speaking as streamed response chunks arrive. Greetings and simple acknowledgements use local responses without an AI request. Conversational requests use `AI_VOICE_MODEL` (default `openai/gpt-oss-20b`); the Design Agent continues to use `AI_MODEL` (default `openai/gpt-oss-120b`) for higher-effort structured canvas generation. Recognition and speech synthesis stay local to the client, while LLM reasoning remains server-side.
+
+The Voice Agent can propose navigation, open a named Board, create workspaces/projects/Boards/Notes rooms/tasks/milestones/teams/channels/documents, update supported task/project statuses, rename the current workspace, invite a workspace member, and archive supported resources. All app mutations and navigation actions are shown as an approval proposal; no action is executed until the user approves it. Destructive or account-level actions that are not implemented remain unavailable rather than being guessed or silently performed.
 
 ### Manual test
 
@@ -73,4 +76,7 @@ Spoken replies are split into short sentence chunks. While one chunk plays, the 
 3. Ask `What can ArcDraw do?`, `How do I share this Board?`, and `What is currently on this Board?`; confirm answers use product knowledge and the supplied room summary.
 4. Say `Create a dashboard` or `Make the selected card blue`; confirm the request goes to the Design Agent and changes are applied to the same canvas/Yjs scene.
 5. Open a view-only Board; confirm questions work while change requests explain the edit-permission requirement.
-6. Close and reopen Voice Agent, then stop and restart the microphone; confirm the warmed engines are reused. Reload the Board with browser cache retained and confirm model files are served from cache where supported.
+6. Close and reopen Voice Agent, then stop and restart the microphone; confirm the warmed recognizer is reused. Reload the Board with browser cache retained and confirm model files are served from cache where supported.
+7. Say `open Board Product Launch`, `create project Orbit`, `rename workspace to Studio HQ`, and `invite person@example.com to workspace`; confirm each appears as a proposal and no action happens before you approve it.
+8. Say `cancel` on a proposal and confirm the workspace remains unchanged. Approve a separate proposal and confirm the operation runs once and shows a success toast.
+9. Ask a simple question and confirm the first streamed sentence is spoken before the complete response finishes; confirm the SSE response ends after its `done` event.

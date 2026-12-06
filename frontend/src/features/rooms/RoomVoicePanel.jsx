@@ -1,16 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ArrowUp, AudioLines, Check, Download, LayoutDashboard, LoaderCircle, LogIn, Mic, MicOff, Pause, Presentation, Smartphone, Sparkles, StickyNote, User, Volume2, VolumeX, X } from "lucide-react";
-import { generateRoomDesign } from "../../services/agentService.js";
+import {
+  ArrowUp, AudioLines, Check, LayoutDashboard, LoaderCircle, LogIn, Mic,
+  MicOff, Pause, Presentation, ShieldCheck, Smartphone, Sparkles, StickyNote, User,
+  Volume2, VolumeX, X
+} from "lucide-react";
+import { generateRoomDesign, getFriendlyAgentError } from "../../services/agentService.js";
 import { askVoiceAssistant } from "../../services/voiceAssistantService.js";
-import { getRoomVoiceASR, getRoomVoiceTTS, getRoomVoiceRuntimeStatus } from "../../services/roomVoiceRuntime.js";
+import {
+  getRoomVoiceASR,
+  setRoomVoiceTranscriptHandlers, startRoomVoiceListening, stopRoomVoiceListening
+} from "../../services/roomVoiceRuntime.js";
+import { planVoiceAppAction, isVoiceApproval, isVoiceCancellation } from "../../services/voiceActionPlanner.js";
+import { createBoard } from "../../database/boardService.js";
+import {
+  archiveEcosystemProject, archiveEcosystemTask, archiveEcosystemTeam, createEcosystemChannel, createEcosystemMilestone,
+  createEcosystemProject, createEcosystemProjectDocument, createEcosystemTask, createEcosystemTeam,
+  createEcosystemWorkspace, getEcosystemOverview, getEcosystemWorkspaceTasks, inviteEcosystemMember, listEcosystemBoards,
+  setEcosystemLocalMode, updateEcosystemProject, updateEcosystemTask, updateEcosystemWorkspace
+} from "../../services/ecosystemService.js";
+import { toast } from "../../components/toast/toastStore.js";
 import "./room-agent.css";
 import "./room-voice.css";
 
 const LOAD_STEPS = [
-  { id: "mic", label: "Microphone access", hint: "Allow the microphone when your browser asks" },
-  { id: "engine", label: "Speech engine", hint: "Downloading the on device engine" },
-  { id: "model", label: "Speech model", hint: "Downloading the recognition model, first time only" },
+  { id: "mic", label: "Microphone access", hint: "Allow microphone access when your browser asks" },
+  { id: "engine", label: "Local speech engine", hint: "Preparing the streaming recognizer" },
+  { id: "model", label: "Speech model", hint: "Cached after the first download" },
   { id: "ready", label: "Ready to listen", hint: "Starting your session" }
 ];
 
@@ -21,12 +37,9 @@ const VOICE_IDEAS = [
   { id: "board", label: "Brainstorm", icon: StickyNote, prompt: "Create a brainstorm board with grouped sticky notes, priorities and connecting arrows." }
 ];
 
-
 function isCanvasChangeRequest(value) {
   const text = String(value || "").trim().toLowerCase().replace(/[’]/g, "'");
   if (!text) return false;
-  // Question phrasing is intentionally kept out of the design route unless it
-  // contains a direct imperative, so "how do I add a note?" stays conversational.
   if (/^(?:what|why|how|where|when|who|which|explain|tell me|help me understand|do you know|is there|does|can i|how do i|can you explain|could you explain)\b/.test(text)) return false;
   const appObjectRequest = /\b(?:new (?:board|room|project|workspace|team|task|channel)|workspaces?|projects?|teams?|tasks?|channels?|rooms?|folders?|share links?|api keys?)\b/.test(text);
   const visualObject = /\b(?:canvas|sticky notes?|shapes?|elements?|wireframes?|dashboards?|landing pages?|mobile apps?|websites?|diagrams?|posters?|presentations?|mockups?|logos?|icons?|charts?|layouts?|designs?|components?|cards?|frames?|buttons?|screens?|mind maps?)\b/.test(text);
@@ -35,18 +48,14 @@ function isCanvasChangeRequest(value) {
   if (directAction.test(text)) return true;
   if (/^(?:can|could|would) you (?:please )?(?:help me )?(?:create|draw|design|build|generate|make|add|change|move|resize|edit|remove|delete|redesign)\b/.test(text)) return true;
   if (/^(?:help me|i want|i need|i'd like|i would like)\b.*\b(?:create|draw|design|build|generate|make|add|insert|change|update|redesign)\b/.test(text)) return true;
-  if (/^(?:i want|i need|i'd like|i would like|can we|could we|let's|lets|make me|draw me|create me)\b.*\b(?:dashboard|landing page|mobile app|website|wireframe|flowchart|diagram|poster|presentation|mockup|kanban|layout|interface|ui|screen|mind map|sidebar|navbar|header|footer|card|chart|button|menu|form|logo|icon|illustration|brand identity|design system)\b/.test(text)) return true;
+  if (/^(?:i want|i need|i'd like|i would like|can we|could we|let's|lets|make me|draw me|create me)\b.*\b(?:dashboard|landing page|mobile app|website|wireframe|flowchart|diagram|poster|presentation|mockup|logo|icon|illustration|brand identity|design system)\b/.test(text)) return true;
   return /\b(?:make|change|update|move|resize|recolor|recolour|delete|remove|add|create|draw|design|build|align|group|ungroup)\b.*\b(?:selected|canvas|board|this card|this shape|this text|these objects|the layout|the design|the sidebar|the header|the background)\b/.test(text);
 }
 
 function getInstantReply(value) {
   const text = String(value || "").trim().toLowerCase().replace(/[.!?,]+$/g, "");
-  if (/^(hello|hello there)( arcdraw)?$/.test(text)) {
-    return "Hello! I'm here. Ask me about ArcDraw or this Board, or tell me what you'd like to create.";
-  }
-  if (/^(hi|hey|hiya|hi there|hey there)( arcdraw)?$/.test(text)) {
-    return "Hey! I'm here. Ask me about ArcDraw or this Board, or tell me what you'd like to create.";
-  }
+  if (/^(hello|hello there)( arcdraw)?$/.test(text)) return "Hey! I'm here. Ask me about ArcDraw, your workspace, or tell me what you'd like to create.";
+  if (/^(hi|hey|hiya|hi there|hey there)( arcdraw)?$/.test(text)) return "Hey! Good to hear from you. What are we working on today?";
   if (/^good morning$/.test(text)) return "Good morning! I'm here. What are we working on today?";
   if (/^good afternoon$/.test(text)) return "Good afternoon! What would you like to work on?";
   if (/^good evening$/.test(text)) return "Good evening! Ready when you are.";
@@ -55,63 +64,37 @@ function getInstantReply(value) {
   return "";
 }
 
-function splitSpeechIntoChunks(value, maxLength = 105) {
-  const normalized = String(value || "").replace(/```[\s\S]*?```/g, "Code is available in the conversation.").replace(/\s+/g, " ").trim();
-  if (!normalized) return [];
-  const sentences = normalized.match(/[^.!?]+[.!?]+|[^.!?]+$/g) || [normalized];
-  const chunks = [];
-  let current = "";
-  for (const sentence of sentences) {
-    const clean = sentence.trim();
-    if (!clean) continue;
-    if (clean.length > maxLength) {
-      if (current) { chunks.push(current); current = ""; }
-      for (let index = 0; index < clean.length; index += maxLength) chunks.push(clean.slice(index, index + maxLength));
-      continue;
-    }
-    if (current && `${current} ${clean}`.length > maxLength) {
-      chunks.push(current);
-      current = clean;
-    } else {
-      current = current ? `${current} ${clean}` : clean;
-    }
-  }
-  if (current) chunks.push(current);
-  return chunks.slice(0, 8);
-}
-
-function resampleTo16k(input, sourceRate) {
-  if (sourceRate === 16000) return new Float32Array(input);
-  const ratio = sourceRate / 16000;
-  const outputLength = Math.max(1, Math.floor(input.length / ratio));
-  const output = new Float32Array(outputLength);
-  for (let index = 0; index < outputLength; index += 1) {
-    const sourceIndex = index * ratio;
-    const left = Math.floor(sourceIndex);
-    const right = Math.min(input.length - 1, left + 1);
-    const fraction = sourceIndex - left;
-    output[index] = input[left] * (1 - fraction) + input[right] * fraction;
-  }
-  return output;
-}
-
-function readableError(error) {
-  if (error?.name === "NotAllowedError" || error?.name === "PermissionDeniedError") {
-    return "Microphone access was blocked. Allow microphone access for ArcDraw and try again.";
-  }
+function friendlyVoiceError(error) {
+  const status = Number(error?.status || error?.statusCode || 0);
+  const code = String(error?.code || "");
+  if (error?.name === "NotAllowedError" || error?.name === "PermissionDeniedError") return "Microphone access was blocked. Allow microphone access for ArcDraw and try again.";
   if (error?.name === "NotFoundError") return "No microphone was found on this device.";
   if (error?.name === "NotReadableError") return "The microphone is already being used by another application.";
-  return error?.message || "Voice mode could not start. Please try again.";
+  if (status === 401 || status === 403 || /AUTH_REQUIRED|UNAUTHORIZED/.test(code)) return "Your session needs to be refreshed. Please sign in again and retry.";
+  return getFriendlyAgentError(error, "ArcDraw is busy right now. Please try again in a moment.");
+}
+
+function normalizeProjectMatch(projects, requestedName) {
+  const candidates = Array.isArray(projects) ? projects : [];
+  if (!requestedName) return candidates.length === 1 ? candidates[0] : null;
+  const wanted = requestedName.toLowerCase().trim();
+  const exact = candidates.filter((project) => String(project.name || "").toLowerCase().trim() === wanted);
+  if (exact.length === 1) return exact[0];
+  const partial = candidates.filter((project) => String(project.name || "").toLowerCase().includes(wanted));
+  return partial.length === 1 ? partial[0] : null;
 }
 
 export default function RoomVoicePanel({
   room,
   elements = [],
   selectedElementIds = [],
+  guestId,
   readOnly = false,
   isAuthenticated = false,
   onRequireAccount,
   onApplyDesign,
+  onNavigate,
+  onOpenSection,
   onClose
 }) {
   const [state, setState] = useState("idle");
@@ -120,46 +103,41 @@ export default function RoomVoicePanel({
   const [messages, setMessages] = useState([]);
   const [error, setError] = useState("");
   const [speechEnabled, setSpeechEnabled] = useState(true);
-  const [queuedCount, setQueuedCount] = useState(0);
   const [progress, setProgress] = useState(0);
   const [loadStep, setLoadStep] = useState(0);
-  const [ttsState, setTtsState] = useState("idle");
   const [elapsed, setElapsed] = useState(0);
-  const historyEndRef = useRef(null);
+  const [pendingAction, setPendingAction] = useState(null);
+  const [actionBusy, setActionBusy] = useState(false);
 
-  const streamRef = useRef(null);
-  const audioContextRef = useRef(null);
-  const sourceRef = useRef(null);
-  const processorRef = useRef(null);
-  const silentGainRef = useRef(null);
+  const historyEndRef = useRef(null);
   const asrRef = useRef(null);
-  const sessionRunRef = useRef(0);
   const sessionActiveRef = useRef(false);
+  const listeningRef = useRef(false);
   const speakingRef = useRef(false);
-  const processingRef = useRef(Promise.resolve());
-  const queueRef = useRef([]);
-  const queueBusyRef = useRef(false);
-  const queueRunnerRef = useRef(null);
+  const busyRef = useRef(false);
+  const actionBusyRef = useRef(false);
+  const activeTurnRef = useRef(0);
+  const queuedTranscriptRef = useRef("");
+  const lastLineRef = useRef({ text: "", at: 0 });
+  const partialTranscriptRef = useRef("");
+  const partialCommitTimerRef = useRef(null);
+  const streamSpeechRef = useRef(null);
   const generationControllerRef = useRef(null);
-  const speechAudioRef = useRef(null);
-  const speechUrlRef = useRef(null);
-  const speechRunIdRef = useRef(0);
+  const utteranceRef = useRef(null);
   const speechResolveRef = useRef(null);
-  const systemUtteranceRef = useRef(null);
-  const systemResolveRef = useRef(null);
-  const speechInterruptFramesRef = useRef(0);
-  const speechInterruptBufferRef = useRef(null);
   const messagesRef = useRef([]);
-  const captureCleanupRef = useRef(null);
+  const runVoiceRequestRef = useRef(null);
 
   const selectedSet = useMemo(() => new Set(selectedElementIds || []), [selectedElementIds]);
+
+  useEffect(() => { setEcosystemLocalMode(!isAuthenticated); }, [isAuthenticated]);
   const roomContext = useMemo(() => {
     const live = (elements || []).filter((element) => !element.isDeleted);
     return {
       title: String(room?.title || "Untitled room").slice(0, 120),
       kind: room?.kind || "board",
       elementCount: Math.min(500, live.length),
-      selected: live.filter((element) => selectedSet.has(element.id)).slice(0, 12).map((element) => ({
+      selected: live.filter((element) => selectedSet.has(element.id)).slice(0, 8).map((element) => ({
         id: element.id,
         type: element.type,
         text: String(element.text || element.originalText || element.name || "").slice(0, 140),
@@ -172,7 +150,7 @@ export default function RoomVoicePanel({
         width: element.width,
         height: element.height
       })),
-      overview: live.slice(0, 45).map((element) => ({
+      overview: live.slice(0, 24).map((element) => ({
         type: element.type,
         text: String(element.text || element.originalText || element.name || element.customData?.name || "").slice(0, 120)
       })).filter((item) => item.text || item.type)
@@ -181,182 +159,564 @@ export default function RoomVoicePanel({
 
   function addMessage(role, text, kind = "message") {
     const item = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role, text, kind };
-    messagesRef.current = [...messagesRef.current, item].slice(-10);
+    messagesRef.current = [...messagesRef.current, item].slice(-12);
     setMessages(messagesRef.current);
+    return item.id;
+  }
+
+  function clearPartialCommit() {
+    if (partialCommitTimerRef.current !== null) {
+      window.clearTimeout(partialCommitTimerRef.current);
+      partialCommitTimerRef.current = null;
+    }
+  }
+
+  function dispatchRecognizedLine(value) {
+    const clean = String(value || "").trim();
+    if (!clean) return;
+    const normalized = clean.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+    const now = Date.now();
+    // Moonshine may emit the stable partial first and its VAD-finalized line a
+    // moment later. Treat those as one turn rather than double-submitting.
+    if (lastLineRef.current.text === normalized && now - lastLineRef.current.at < 4200) return;
+    lastLineRef.current = { text: normalized, at: now };
+    setDraft("");
+    partialTranscriptRef.current = "";
+    void runVoiceRequestRef.current?.(clean, { interrupt: true });
+  }
+
+  function attachTranscriptHandlers() {
+    setRoomVoiceTranscriptHandlers({
+      onPartial: (text) => {
+        if (!sessionActiveRef.current || speakingRef.current) return;
+        const clean = String(text || "").trim();
+        if (!clean) return;
+        const normalized = clean.toLowerCase().replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+        if (lastLineRef.current.text === normalized && Date.now() - lastLineRef.current.at < 4200) return;
+        const changed = clean !== partialTranscriptRef.current;
+        partialTranscriptRef.current = clean;
+        setDraft(clean);
+        if (!changed && partialCommitTimerRef.current !== null) return;
+        clearPartialCommit();
+        // Do not wait for the slower VAD line-final callback if recognition has
+        // already stabilized through a natural pause. The final callback is
+        // deduplicated by dispatchRecognizedLine above.
+        partialCommitTimerRef.current = window.setTimeout(() => {
+          partialCommitTimerRef.current = null;
+          if (!sessionActiveRef.current || speakingRef.current) return;
+          const stable = partialTranscriptRef.current;
+          if (stable && stable.trim().length >= 3) dispatchRecognizedLine(stable);
+        }, 520);
+      },
+      onLine: (text) => {
+        if (!sessionActiveRef.current || speakingRef.current) return;
+        clearPartialCommit();
+        dispatchRecognizedLine(text || partialTranscriptRef.current);
+      },
+      onError: (cause) => {
+        if (!sessionActiveRef.current) return;
+        const message = friendlyVoiceError(cause);
+        setError(message);
+        setStatusText("Voice recognition paused");
+      }
+    });
+  }
+
+  async function pauseListening() {
+    clearPartialCommit();
+    if (!listeningRef.current || !asrRef.current) return;
+    listeningRef.current = false;
+    // Moonshine flushes an active speech segment on stop(). Detach callbacks first
+    // so the final assistant-audio segment cannot be mistaken for a new command.
+    setRoomVoiceTranscriptHandlers();
+    try { await stopRoomVoiceListening(); } catch (cause) { console.warn("[ArcDraw Voice] Could not pause microphone cleanly:", cause?.message || cause); }
+  }
+
+  async function resumeListening() {
+    if (!sessionActiveRef.current || !asrRef.current || listeningRef.current || speakingRef.current || busyRef.current || actionBusyRef.current) return;
+    try {
+      attachTranscriptHandlers();
+      await startRoomVoiceListening();
+      if (!sessionActiveRef.current) return;
+      listeningRef.current = true;
+      setState("listening");
+      setStatusText("Listening · ask about ArcDraw or tell me what to do");
+    } catch (cause) {
+      setState("idle");
+      setStatusText("Voice session paused");
+      setError(friendlyVoiceError(cause));
+    }
   }
 
   function stopSpeech() {
-    speechRunIdRef.current += 1;
+    const activeStream = streamSpeechRef.current;
+    streamSpeechRef.current = null;
+    activeStream?.cancel?.();
     speakingRef.current = false;
-    const audio = speechAudioRef.current;
-    speechAudioRef.current = null;
-    speechResolveRef.current?.();
+    const activeUtterance = utteranceRef.current;
+    if (activeUtterance) {
+      activeUtterance.onend = null;
+      activeUtterance.onerror = null;
+      utteranceRef.current = null;
+    }
+    try { window.speechSynthesis?.cancel(); } catch { /* System speech is optional. */ }
+    speechResolveRef.current?.(false);
     speechResolveRef.current = null;
-    const systemUtterance = systemUtteranceRef.current;
-    if (systemUtterance) {
-      systemUtterance.onend = null;
-      systemUtterance.onerror = null;
-      systemUtteranceRef.current = null;
-      systemResolveRef.current?.(null);
-      systemResolveRef.current = null;
-      try { window.speechSynthesis?.cancel(); } catch { /* system speech is optional */ }
+    if (sessionActiveRef.current) {
+      setState("listening");
+      setStatusText("Listening · ask about ArcDraw or tell me what to do");
+      void resumeListening();
+    } else {
+      setState("idle");
+      setStatusText("Ready when you are");
     }
-    if (audio) {
-      audio.onended = null;
-      audio.onerror = null;
-      audio.onpause = null;
-      audio.pause();
-      audio.removeAttribute("src");
-      audio.load();
-    }
-    if (speechUrlRef.current) {
-      URL.revokeObjectURL(speechUrlRef.current);
-      speechUrlRef.current = null;
-    }
-    setState(sessionActiveRef.current ? "listening" : "idle");
-  }
-
-  async function loadKokoro() {
-    return getRoomVoiceTTS((event) => {
-      if (event?.engine === "tts" && event?.phase === "ready") setTtsState("ready");
-    });
-  }
-
-  async function playSpeechChunk(blob, runId) {
-    const objectUrl = URL.createObjectURL(blob);
-    speechUrlRef.current = objectUrl;
-    const audio = new Audio(objectUrl);
-    speechAudioRef.current = audio;
-    setStatusText("Speaking · you can interrupt me");
-    await new Promise((resolve) => {
-      let settled = false;
-      const finish = () => {
-        if (settled) return;
-        settled = true;
-        if (speechResolveRef.current === finish) speechResolveRef.current = null;
-        audio.onended = null;
-        audio.onerror = null;
-        audio.onpause = null;
-        if (speechAudioRef.current === audio) speechAudioRef.current = null;
-        if (speechUrlRef.current === objectUrl) speechUrlRef.current = null;
-        URL.revokeObjectURL(objectUrl);
-        resolve();
-      };
-      speechResolveRef.current = finish;
-      audio.onended = finish;
-      audio.onerror = finish;
-      audio.onpause = finish;
-      audio.play().catch(finish);
-    });
-    return runId === speechRunIdRef.current;
-  }
-
-  function speakSystemReply(text) {
-    if (typeof window === "undefined" || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") {
-      return Promise.resolve(false);
-    }
-    stopSpeech();
-    const runId = speechRunIdRef.current;
-    return new Promise((resolve) => {
-      const utterance = new window.SpeechSynthesisUtterance(String(text).slice(0, 900));
-      utterance.lang = navigator.language || "en-US";
-      utterance.rate = 1.04;
-      let settled = false;
-      const finish = (result) => {
-        if (settled) return;
-        settled = true;
-        utterance.onend = null;
-        utterance.onerror = null;
-        if (systemUtteranceRef.current === utterance) systemUtteranceRef.current = null;
-        if (systemResolveRef.current === finish) systemResolveRef.current = null;
-        if (runId === speechRunIdRef.current) {
-          speakingRef.current = false;
-          if (sessionActiveRef.current) {
-            setState("listening");
-            setStatusText("Listening · ask about ArcDraw or tell me what to create");
-            void asrRef.current?.resetStream?.();
-          } else {
-            setState("idle");
-            setStatusText("Ready when you are");
-          }
-        }
-        resolve(result);
-      };
-      systemUtteranceRef.current = utterance;
-      systemResolveRef.current = finish;
-      speakingRef.current = true;
-      setState("speaking");
-      setStatusText("Speaking · you can interrupt me");
-      utterance.onend = () => finish(true);
-      utterance.onerror = () => finish(false);
-      try {
-        window.speechSynthesis.speak(utterance);
-      } catch {
-        finish(false);
-      }
-    });
   }
 
   async function speakAssistantReply(text) {
-    if (!speechEnabled || !text) return;
-    // The operating system voice is a fast first-run fallback while Kokoro is
-    // still warming. Once Kokoro is ready, all normal replies use local TTS.
-    if (!getRoomVoiceRuntimeStatus().speechSynthesisReady) {
-      const systemResult = await speakSystemReply(text);
-      if (systemResult !== false) return;
-    }
-    await speakReply(text);
-  }
+    if (!speechEnabled || !text || typeof window === "undefined" || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") return false;
+    await pauseListening();
+    try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
+    const utterance = new window.SpeechSynthesisUtterance(String(text).replace(/```[\s\S]*?```/g, "Code is available in the conversation.").slice(0, 700));
+    const language = navigator.language || "en-US";
+    utterance.lang = language;
+    utterance.rate = 1.04;
+    utterance.pitch = 1;
+    const voices = window.speechSynthesis.getVoices?.() || [];
+    const preferred = voices.find((voice) => voice.lang?.toLowerCase() === language.toLowerCase())
+      || voices.find((voice) => voice.lang?.toLowerCase().startsWith("en") && /natural|google|microsoft/i.test(voice.name))
+      || voices.find((voice) => voice.lang?.toLowerCase().startsWith("en"));
+    if (preferred) utterance.voice = preferred;
 
-  async function speakReply(text) {
-    if (!speechEnabled || !text) return;
-    const runId = speechRunIdRef.current + 1;
-    speechRunIdRef.current = runId;
     speakingRef.current = true;
     setState("speaking");
-    setStatusText("Preparing my reply");
-    try {
-      const engine = await loadKokoro();
-      if (runId !== speechRunIdRef.current) return;
-      const chunks = splitSpeechIntoChunks(text);
-      let nextAudio = chunks.length ? engine.generate(chunks[0], { voice: "af_heart", speed: 1.04 }) : null;
-      for (let index = 0; index < chunks.length; index += 1) {
-        const rawAudio = await nextAudio;
-        if (runId !== speechRunIdRef.current) return;
-        nextAudio = index + 1 < chunks.length
-          ? engine.generate(chunks[index + 1], { voice: "af_heart", speed: 1.04 })
-          : null;
-        const played = await playSpeechChunk(rawAudio.toBlob(), runId);
-        if (!played) return;
-      }
-    } catch (cause) {
-      if (runId === speechRunIdRef.current) {
-        setError(`Local voice playback isn't available: ${cause.message || "model loading failed"}`);
-      }
-    } finally {
-      if (runId === speechRunIdRef.current) {
-        speechAudioRef.current = null;
+    setStatusText("Speaking");
+    return new Promise((resolve) => {
+      let finished = false;
+      const finish = (result) => {
+        if (finished) return;
+        finished = true;
+        utterance.onend = null;
+        utterance.onerror = null;
+        if (utteranceRef.current === utterance) utteranceRef.current = null;
+        if (speechResolveRef.current === finish) speechResolveRef.current = null;
         speakingRef.current = false;
-        if (sessionActiveRef.current) {
-          setState("listening");
-          setStatusText("Listening · ask about ArcDraw or tell me what to create");
-          try { await asrRef.current?.resetStream?.(); } catch { /* next stream chunk will recover */ }
-        } else {
-          setState("idle");
-          setStatusText("Ready when you are");
+        resolve(result);
+      };
+      utterance.onend = () => finish(true);
+      utterance.onerror = () => finish(false);
+      utteranceRef.current = utterance;
+      speechResolveRef.current = finish;
+      try { window.speechSynthesis.speak(utterance); } catch { finish(false); }
+    });
+  }
+
+  async function respond(text, kind = "message") {
+    addMessage("assistant", text, kind);
+    setStatusText(text.length > 74 ? `${text.slice(0, 72)}…` : text);
+    if (speechEnabled) await speakAssistantReply(text);
+  }
+
+
+  function updateMessage(messageId, text, kind) {
+    messagesRef.current = messagesRef.current.map((item) => item.id === messageId
+      ? { ...item, text, ...(kind ? { kind } : {}) }
+      : item);
+    setMessages(messagesRef.current);
+  }
+
+  function createStreamingAssistantMessage() {
+    const messageId = addMessage("assistant", "", "streaming");
+    let fullText = "";
+    let buffer = "";
+    let queue = [];
+    let pumping = false;
+    let finished = false;
+    let cancelled = false;
+    let resolveDone;
+    const donePromise = new Promise((resolve) => { resolveDone = resolve; });
+
+    function speakOne(text) {
+      return new Promise((resolve) => {
+        if (!speechEnabled || !window.speechSynthesis || typeof window.SpeechSynthesisUtterance !== "function") {
+          resolve();
+          return;
+        }
+        const utterance = new window.SpeechSynthesisUtterance(text);
+        const language = navigator.language || "en-US";
+        utterance.lang = language;
+        utterance.rate = 1.04;
+        utterance.pitch = 1;
+        const voices = window.speechSynthesis.getVoices?.() || [];
+        const preferred = voices.find((voice) => voice.lang?.toLowerCase() === language.toLowerCase())
+          || voices.find((voice) => voice.lang?.toLowerCase().startsWith("en") && /natural|google|microsoft/i.test(voice.name))
+          || voices.find((voice) => voice.lang?.toLowerCase().startsWith("en"));
+        if (preferred) utterance.voice = preferred;
+        const settle = () => {
+          utterance.onend = null;
+          utterance.onerror = null;
+          if (utteranceRef.current === utterance) utteranceRef.current = null;
+          resolve();
+        };
+        utterance.onend = settle;
+        utterance.onerror = settle;
+        utteranceRef.current = utterance;
+        try { window.speechSynthesis.speak(utterance); } catch { settle(); }
+      });
+    }
+
+    async function pump() {
+      if (pumping || cancelled) return;
+      pumping = true;
+      if (queue.length && speechEnabled && !speakingRef.current) {
+        speakingRef.current = true;
+        setState("speaking");
+        setStatusText("Speaking");
+        await pauseListening();
+      }
+      while (queue.length && !cancelled) {
+        const chunk = queue.shift();
+        await speakOne(chunk);
+      }
+      pumping = false;
+      if (finished && !queue.length) {
+        speakingRef.current = false;
+        updateMessage(messageId, fullText.trim(), "message");
+        if (streamSpeechRef.current === api) streamSpeechRef.current = null;
+        resolveDone();
+      } else if (queue.length && !cancelled) {
+        void pump();
+      }
+    }
+
+    function queueCompleteSentences() {
+      let boundary = /[.!?](?:["'”’)]*)?(?=\s|$)/.exec(buffer);
+      while (boundary) {
+        const end = boundary.index + boundary[0].length;
+        const sentence = buffer.slice(0, end).trim();
+        buffer = buffer.slice(end).replace(/^\s+/, "");
+        if (sentence) queue.push(sentence);
+        boundary = /[.!?](?:["'”’)]*)?(?=\s|$)/.exec(buffer);
+      }
+      // If the model is producing a longer first sentence, speak a natural
+      // clause as soon as it is useful rather than waiting for 180 characters.
+      if (buffer.length >= 62) {
+        const punctuation = [...buffer.matchAll(/[,;:](?=\s)/g)].map((item) => item.index)
+          .filter((index) => index >= 30 && index <= 62).pop();
+        const splitAt = punctuation !== undefined ? punctuation + 1 : buffer.lastIndexOf(" ", 62);
+        if (splitAt >= 30) {
+          const sentence = buffer.slice(0, splitAt).trim();
+          buffer = buffer.slice(splitAt).replace(/^\s+/, "");
+          if (sentence) queue.push(sentence);
         }
       }
     }
+
+    const api = {
+      push(delta) {
+        if (cancelled || !delta) return;
+        fullText += delta;
+        buffer += delta;
+        updateMessage(messageId, fullText, "streaming");
+        queueCompleteSentences();
+        if (queue.length) void pump();
+      },
+      async finish(finalText) {
+        if (cancelled) return;
+        if (finalText && finalText.length > fullText.length) {
+          const remainder = finalText.slice(fullText.length);
+          fullText = finalText;
+          buffer += remainder;
+          updateMessage(messageId, fullText, "streaming");
+        }
+        if (buffer.trim()) queue.push(buffer.trim());
+        buffer = "";
+        finished = true;
+        if (!speechEnabled || !window.speechSynthesis) queue = [];
+        void pump();
+        return donePromise;
+      },
+      cancel() {
+        if (cancelled) return;
+        cancelled = true;
+        queue = [];
+        try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
+        speakingRef.current = false;
+        resolveDone();
+      },
+      get text() { return fullText; }
+    };
+    streamSpeechRef.current = api;
+    return api;
   }
 
-  async function runVoiceRequest(command) {
-    const transcript = String(command || "").trim();
-    if (!transcript) return;
-    if (!isAuthenticated) {
-      onRequireAccount?.();
-      return;
+  async function prepareAppAction(action) {
+    if (!action || action.clarification) return action;
+
+    if (action.type === "open-board") {
+      const boards = await listEcosystemBoards();
+      const wanted = String(action.payload?.name || "").toLowerCase().trim();
+      const matches = (boards || []).filter((board) => String(board.title || "").toLowerCase().trim() === wanted
+        || String(board.title || "").toLowerCase().includes(wanted));
+      if (matches.length !== 1) return { clarification: matches.length > 1
+        ? "I found more than one Board with a similar name. Please say the exact Board title."
+        : `I couldn't find a Board named “${action.payload.name}”.` };
+      action.payload.boardId = matches[0].id;
+      action.payload.name = matches[0].title;
+      action.description = `I'll open the Board “${matches[0].title}”.`;
+      action.title = `Open “${matches[0].title}”?`;
     }
 
+    if (["create-task", "create-milestone", "create-document", "archive-project", "update-project-status"].includes(action.type)) {
+      const overview = await getEcosystemOverview();
+      const project = normalizeProjectMatch(overview?.projects, action.payload?.projectName || action.payload?.name);
+      if (!project) {
+        const names = (overview?.projects || []).map((item) => item.name).filter(Boolean);
+        if (!names.length) return { clarification: "There isn't a project yet. Create a project first, then I can add items to it." };
+        return { clarification: action.payload?.projectName || action.payload?.name
+          ? `I couldn't find that project. Your projects are ${names.join(", ")}. Which one did you mean?`
+          : `Which project should I use? Your projects are ${names.join(", ")}.` };
+      }
+      action.payload.projectId = project.id;
+      action.payload.projectName = project.name;
+      if (action.type === "archive-project") action.description = `I'll archive “${project.name}”. A workspace owner can restore it later.`;
+      if (action.type === "create-task") action.description = `I'll add the task “${action.payload.title}” to “${project.name}”.`;
+      if (action.type === "create-milestone") action.description = `I'll add the milestone “${action.payload.title}” to “${project.name}”.`;
+      if (action.type === "create-document") action.description = `I'll create the document “${action.payload.title}” in “${project.name}”.`;
+      if (action.type === "archive-project") action.title = `Archive project “${project.name}”?`;
+      if (action.type === "update-project-status") {
+        action.payload.projectId = project.id;
+        action.payload.projectName = project.name;
+        action.description = `I'll update “${project.name}” to ${String(action.payload.status).replace("_", " ")}.`;
+        action.title = `Change “${project.name}” to ${String(action.payload.status).replace("_", " ")}?`;
+      }
+    }
+
+    if (["complete-task", "archive-task", "update-task-status"].includes(action.type)) {
+      const tasks = await getEcosystemWorkspaceTasks();
+      const requested = String(action.payload?.title || "").toLowerCase().trim();
+      const projectName = String(action.payload?.projectName || "").toLowerCase().trim();
+      const matches = (tasks || []).filter((task) => {
+        const titleMatch = String(task.title || "").toLowerCase().trim() === requested
+          || String(task.title || "").toLowerCase().includes(requested);
+        const projectMatch = !projectName || String(task.projectName || "").toLowerCase().trim() === projectName;
+        return titleMatch && projectMatch;
+      });
+      if (matches.length !== 1) {
+        if (matches.length > 1) return { clarification: "I found more than one matching task. Tell me the project name so I choose the right one." };
+        return { clarification: `I couldn't find a task named “${action.payload.title}”. Check its name and try again.` };
+      }
+      const task = matches[0];
+      action.payload.taskId = task.id;
+      action.payload.projectId = task.projectId;
+      action.payload.projectName = task.projectName;
+      action.payload.title = task.title;
+      action.description = action.type === "complete-task"
+        ? `I'll mark “${task.title}” as done in “${task.projectName}”.`
+        : action.type === "archive-task"
+          ? `I'll archive “${task.title}” from “${task.projectName}”.`
+          : `I'll update “${task.title}” to ${String(action.payload.status).replace("_", " ")} in “${task.projectName}”.`;
+    }
+
+    if (action.type === "archive-team") {
+      const overview = await getEcosystemOverview();
+      const requested = String(action.payload?.name || "").toLowerCase().trim();
+      const matches = (overview?.teams || []).filter((team) => String(team.name || "").toLowerCase().trim() === requested
+        || String(team.name || "").toLowerCase().includes(requested));
+      if (matches.length !== 1) return { clarification: matches.length > 1
+        ? "I found multiple teams with similar names. Please say the exact team name."
+        : `I couldn't find a team named “${action.payload.name}”.` };
+      action.payload.teamId = matches[0].id;
+      action.payload.name = matches[0].name;
+      action.description = `I'll archive the team “${matches[0].name}”.`;
+    }
+
+    return action;
+  }
+
+  async function executeAppAction(action) {
+    const payload = action.payload || {};
+    switch (action.type) {
+      case "open-board": {
+        toast.success(`Opening Board “${payload.name}”.`);
+        onNavigate?.(`/room/${encodeURIComponent(payload.boardId)}`);
+        return { navigated: true };
+      }
+      case "rename-workspace": {
+        await updateEcosystemWorkspace({ name: payload.name });
+        toast.success(`Workspace renamed to “${payload.name}”.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "invite-member": {
+        await inviteEcosystemMember({ email: payload.email, role: payload.role || "member" });
+        toast.success(`Invitation sent to ${payload.email}.`);
+        return { navigated: false };
+      }
+      case "navigate": {
+        toast.success(`Opening ${payload.label || "that section"}.`);
+        setPendingAction(null);
+        onNavigate?.(payload.route);
+        return { navigated: true };
+      }
+      case "open-room-section": {
+        onOpenSection?.(payload.section);
+        toast.success(`Opening ${payload.label || "that section"}.`);
+        return { navigated: true };
+      }
+      case "create-workspace": {
+        const created = await createEcosystemWorkspace({ name: payload.name, description: "Created with ArcDraw Voice Agent." });
+        toast.success(`Workspace “${created.name || payload.name}” created.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "create-project": {
+        const created = await createEcosystemProject({ name: payload.name, description: "Created with ArcDraw Voice Agent.", priority: "medium", status: "planned" });
+        toast.success(`Project “${created.name || payload.name}” created.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "update-project-status": {
+        const updated = await updateEcosystemProject(payload.projectId, { status: payload.status });
+        toast.success(`Project “${updated.name || payload.projectName}” updated.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "update-task-status": {
+        const updated = await updateEcosystemTask(payload.taskId, { status: payload.status });
+        toast.success(`Task “${updated.title || payload.title}” updated.`);
+        onNavigate?.("/project/tasks");
+        return { navigated: true };
+      }
+      case "create-board": {
+        if (!guestId) throw new Error("Your local workspace is not ready. Refresh ArcDraw and try again.");
+        const created = await createBoard(guestId, payload.name, { kind: payload.kind === "notes" ? "notes" : "board" });
+        toast.success(`${payload.kind === "notes" ? "Notes room" : "Board"} “${created.title}” created.`);
+        onNavigate?.(`/room/${encodeURIComponent(created.id)}`);
+        return { navigated: true };
+      }
+      case "create-task": {
+        const created = await createEcosystemTask(payload.projectId, { title: payload.title, priority: "medium", status: "todo" });
+        toast.success(`Task “${created.title || payload.title}” added to ${payload.projectName}.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "create-milestone": {
+        const created = await createEcosystemMilestone(payload.projectId, { title: payload.title });
+        toast.success(`Milestone “${created.title || payload.title}” added to ${payload.projectName}.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "create-document": {
+        const created = await createEcosystemProjectDocument(payload.projectId, { title: payload.title, content: "" });
+        toast.success(`Document “${created.title || payload.title}” created.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "complete-task": {
+        const updated = await updateEcosystemTask(payload.taskId, { status: "done" });
+        toast.success(`Task “${updated.title || payload.title}” marked complete.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "archive-task": {
+        await archiveEcosystemTask(payload.taskId);
+        toast.success(`Task “${payload.title}” archived.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "create-team": {
+        const created = await createEcosystemTeam({ name: payload.name, description: "Created with ArcDraw Voice Agent.", color: "#343434", memberIds: [] });
+        toast.success(`Team “${created.name || payload.name}” created.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "create-channel": {
+        const created = await createEcosystemChannel({ name: payload.name, type: payload.channelType || "public", memberIds: [] });
+        toast.success(`Channel “${created.name || payload.name}” created.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "archive-project": {
+        await archiveEcosystemProject(payload.projectId);
+        toast.success(`Project “${payload.projectName}” archived.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      case "archive-team": {
+        await archiveEcosystemTeam(payload.teamId);
+        toast.success(`Team “${payload.name}” archived.`);
+        onNavigate?.("/project");
+        return { navigated: true };
+      }
+      default:
+        throw new Error("I don't have that action available yet. I can still guide you through it.");
+    }
+  }
+
+  async function approvePendingAction() {
+    if (!pendingAction || actionBusy) return;
+    actionBusyRef.current = true;
+    setActionBusy(true);
+    await pauseListening();
+    setPendingAction(null);
+    setState("thinking");
+    setStatusText("Applying your approved action");
+    try {
+      if (pendingAction.type === "apply-design") {
+        const applied = onApplyDesign?.(pendingAction.design);
+        if (applied === false) throw new Error("This Board is no longer editable. Check your access and try again.");
+        const confirmation = pendingAction.successText || "Done. Your approved design is now on this Board.";
+        toast.success("Design added to the Board.");
+        await respond(confirmation, "success");
+      } else {
+        const result = await executeAppAction(pendingAction);
+        if (!result?.navigated) addMessage("assistant", "Done. Your approved action has been completed.", "success");
+      }
+    } catch (cause) {
+      const message = friendlyVoiceError(cause);
+      setError(message);
+      addMessage("assistant", message, "error");
+      toast.error(message);
+      if (speechEnabled) await speakAssistantReply(message);
+    } finally {
+      actionBusyRef.current = false;
+      setActionBusy(false);
+      if (sessionActiveRef.current) {
+        const queued = queuedTranscriptRef.current;
+        queuedTranscriptRef.current = "";
+        if (queued) void runVoiceRequestRef.current?.(queued, { interrupt: true });
+        else await resumeListening();
+      } else setState("idle");
+    }
+  }
+
+  async function cancelPendingAction() {
+    if (!pendingAction) return;
+    setPendingAction(null);
+    addMessage("assistant", "No problem. I haven't made that change.");
+    if (speechEnabled) await speakAssistantReply("No problem. I haven't made that change.");
+    if (sessionActiveRef.current) await resumeListening();
+  }
+
+  async function runVoiceRequest(command, options = {}) {
+    const transcript = String(command || "").trim();
+    if (!transcript) return;
+    if (actionBusyRef.current) {
+      queuedTranscriptRef.current = transcript;
+      toast.info("I'll take that next, once this approved change is finished.");
+      return;
+    }
+    if (busyRef.current) {
+      if (!options.interrupt) {
+        queuedTranscriptRef.current = transcript;
+        toast.info("I'll take that next.");
+        return;
+      }
+      generationControllerRef.current?.abort();
+      stopSpeech();
+    }
+    const turnId = ++activeTurnRef.current;
+    busyRef.current = true;
     const conversation = messagesRef.current.slice(-8).map((message) => ({
       role: message.role === "user" ? "user" : "assistant",
       content: message.text.slice(0, 500)
@@ -369,40 +729,77 @@ export default function RoomVoicePanel({
     generationControllerRef.current = controller;
 
     try {
+      if (pendingAction) {
+        if (isVoiceApproval(transcript)) {
+          busyRef.current = false;
+          generationControllerRef.current = null;
+          await approvePendingAction();
+          return;
+        }
+        if (isVoiceCancellation(transcript)) {
+          busyRef.current = false;
+          generationControllerRef.current = null;
+          await cancelPendingAction();
+          return;
+        }
+        await respond("I still have an action waiting for your approval. Say approve to continue or cancel to leave it unchanged.");
+        return;
+      }
+
       const quickReply = getInstantReply(transcript);
       if (quickReply) {
-        addMessage("assistant", quickReply);
-        setStatusText("Here for a chat");
-        if (speechEnabled) await speakAssistantReply(quickReply);
+        await respond(quickReply);
+        return;
+      }
+
+      let appAction = planVoiceAppAction(transcript);
+      if (appAction) {
+        appAction = await prepareAppAction(appAction);
+        if (controller.signal.aborted || turnId !== activeTurnRef.current) return;
+        if (appAction.clarification) {
+          await respond(appAction.clarification);
+          return;
+        }
+        setPendingAction(appAction);
+        const confirmation = `${appAction.description} Should I go ahead?`;
+        await respond(confirmation);
         return;
       }
 
       if (!isCanvasChangeRequest(transcript)) {
+        if (!isAuthenticated) {
+          onRequireAccount?.();
+          await respond("Sign in to use ArcDraw's full conversational AI. You can still navigate the app and manage your local workspace by voice.");
+          return;
+        }
         setStatusText("Thinking through your question");
+        let streamedAssistant = null;
         const reply = await askVoiceAssistant({
           message: transcript,
           roomContext,
           conversation,
-          signal: controller.signal
+          signal: controller.signal,
+          onDelta: (delta) => {
+            if (!streamedAssistant) streamedAssistant = createStreamingAssistantMessage();
+            streamedAssistant.push(delta);
+          }
         });
-        addMessage("assistant", reply);
-        setStatusText("Here's what I found");
-        if (speechEnabled) await speakAssistantReply(reply);
+        if (streamedAssistant) await streamedAssistant.finish(reply);
+        else await respond(reply);
         return;
       }
 
+      if (!isAuthenticated) {
+        onRequireAccount?.();
+        await respond("Sign in to use the Design Agent. Your local workspace actions are still available without signing in.");
+        return;
+      }
       if (readOnly) {
-        const reply = "I can answer questions about ArcDraw and this Board, but I can't change the canvas while this room is view-only. Ask the owner for edit access and I'll take care of it.";
-        addMessage("assistant", reply);
-        setStatusText("This room is view-only");
-        if (speechEnabled) await speakAssistantReply(reply);
+        await respond("I can answer questions about ArcDraw and this Board, but I can't change the canvas while this room is view-only. Ask the owner for edit access and I'll take care of it.");
         return;
       }
       if (transcript.length < 8) {
-        const reply = "Tell me a little more about the change you'd like me to make.";
-        addMessage("assistant", reply);
-        setStatusText("Need a little more detail");
-        if (speechEnabled) await speakAssistantReply(reply);
+        await respond("Tell me a little more about the change you'd like me to make.");
         return;
       }
 
@@ -415,237 +812,118 @@ export default function RoomVoicePanel({
           if (Number.isFinite(Number(event?.progress))) setProgress(Math.max(4, Math.min(100, Number(event.progress))));
         }
       });
+      if (controller.signal.aborted || turnId !== activeTurnRef.current) return;
       const design = response?.design;
-      if (!design) throw new Error("The Design Agent did not return a canvas design.");
-      const applied = onApplyDesign?.(design);
-      if (applied === false) throw new Error("ArcDraw couldn't apply the design. Check that this Board is still editable.");
-      setProgress(100);
-      const description = design.mode === "update-selection"
+      if (!design) throw new Error("The Design Agent didn't return a design. Please try a more specific request.");
+      const successText = design.mode === "update-selection"
         ? `Done. I updated ${design.edits?.length || "your selected"} selected ${design.edits?.length === 1 ? "object" : "objects"}.`
         : `Done. I added ${design.title || "your design"} to the Board${Array.isArray(design.elements) ? ` with ${design.elements.length} editable objects` : ""}.`;
-      addMessage("assistant", description, "success");
-      setStatusText(description);
-      if (speechEnabled) await speakAssistantReply(description);
+      const approval = {
+        type: "apply-design",
+        title: `Apply ${design.title || "this design"} to the Board?`,
+        description: design.mode === "update-selection"
+          ? `I'll update ${design.edits?.length || "the selected"} selected object(s). Nothing changes until you approve.`
+          : `I've prepared ${design.title || "your design"} with ${design.elements?.length || 0} editable objects. Nothing changes until you approve.`,
+        design,
+        successText
+      };
+      setPendingAction(approval);
+      await respond(`${approval.description} Should I apply it?`);
     } catch (cause) {
-      if (cause?.code !== "AGENT_CANCELLED" && cause?.name !== "AbortError") {
-        const message = cause?.message || "ArcDraw couldn't finish that request.";
+      if (streamSpeechRef.current) {
+        streamSpeechRef.current.cancel?.();
+        streamSpeechRef.current = null;
+      }
+      if (turnId === activeTurnRef.current && cause?.code !== "AGENT_CANCELLED" && cause?.name !== "AbortError") {
+        const message = friendlyVoiceError(cause);
         setError(message);
         addMessage("assistant", message, "error");
-        setStatusText("I couldn't complete that request");
-        if (speechEnabled) await speakAssistantReply(message.slice(0, 180));
+        setStatusText("Please try again");
+        toast.error(message);
+        if (speechEnabled) await speakAssistantReply(message);
       }
     } finally {
+      if (turnId !== activeTurnRef.current) return;
       if (generationControllerRef.current === controller) generationControllerRef.current = null;
       setProgress(0);
-    }
-  }
-
-  queueRunnerRef.current = async function drainQueue() {
-    if (queueBusyRef.current) return;
-    queueBusyRef.current = true;
-    setQueuedCount(queueRef.current.length);
-    try {
-      while (queueRef.current.length) {
-        const next = queueRef.current.shift();
-        setQueuedCount(queueRef.current.length);
-        await runVoiceRequest(next);
-      }
-    } finally {
-      queueBusyRef.current = false;
-      setQueuedCount(0);
+      busyRef.current = false;
       if (sessionActiveRef.current && !speakingRef.current) {
-        setState("listening");
-        setStatusText("Listening · ask about ArcDraw or tell me what to create");
-      } else if (!speakingRef.current) {
-        setState((current) => current === "thinking" ? "idle" : current);
+        const queued = queuedTranscriptRef.current;
+        queuedTranscriptRef.current = "";
+        if (queued) void runVoiceRequestRef.current?.(queued, { interrupt: true });
+        else await resumeListening();
+      } else if (!sessionActiveRef.current && !speakingRef.current) {
+        setState("idle");
         setStatusText("Ready when you are");
       }
     }
-  };
-
-  function enqueueRequest(text) {
-    const command = String(text || "").trim();
-    if (command.length < 2) return;
-    queueRef.current.push(command);
-    setQueuedCount(queueRef.current.length);
-    void queueRunnerRef.current?.();
   }
 
-  async function processAudioChunk(samples) {
-    const asr = asrRef.current;
-    if (!asr || !sessionActiveRef.current || speakingRef.current || !samples.length) return;
-    await asr.acceptWaveform(16000, Array.from(samples));
-    const result = await asr.getResult();
-    const text = String(result?.text || "").trim();
-    if (text) setDraft(text);
-    const endpoint = await asr.isEndpoint();
-    if (endpoint?.isEndpoint) {
-      await asr.resetStream();
-      if (text.length >= 2) {
-        setDraft("");
-        enqueueRequest(text);
-      } else if (text.length > 0) {
-        setDraft(text);
-      }
-    }
-  }
-
-  captureCleanupRef.current = async function cleanupCapture() {
-    sessionRunRef.current += 1;
-    sessionActiveRef.current = false;
-    speechInterruptFramesRef.current = 0;
-    speechInterruptBufferRef.current = null;
-    const processor = processorRef.current;
-    if (processor) {
-      processor.onaudioprocess = null;
-      try { processor.disconnect(); } catch { /* already disconnected */ }
-      processorRef.current = null;
-    }
-    try { sourceRef.current?.disconnect(); } catch { /* already disconnected */ }
-    sourceRef.current = null;
-    try { silentGainRef.current?.disconnect(); } catch { /* already disconnected */ }
-    silentGainRef.current = null;
-    streamRef.current?.getTracks?.().forEach((track) => track.stop());
-    streamRef.current = null;
-    const context = audioContextRef.current;
-    audioContextRef.current = null;
-    if (context && context.state !== "closed") await context.close().catch(() => {});
-    await processingRef.current.catch(() => {});
-    if (asrRef.current) {
-      try { await asrRef.current.resetStream?.(); } catch { /* the singleton stays warm for the next session */ }
-    }
-    stopSpeech();
-  };
+  runVoiceRequestRef.current = runVoiceRequest;
 
   async function startSession() {
     if (sessionActiveRef.current || state === "loading") return;
-    if (!isAuthenticated) {
-      onRequireAccount?.();
-      return;
-    }
-    const runId = ++sessionRunRef.current;
     setError("");
     setState("loading");
     setLoadStep(0);
-    setTtsState("idle");
-    setStatusText("Requesting microphone access");
+    setStatusText("Preparing local voice recognition");
     try {
-      if (!navigator.mediaDevices?.getUserMedia) throw new Error("This browser doesn't support microphone capture. Open ArcDraw over HTTPS or localhost.");
-      const media = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-      });
-      if (runId !== sessionRunRef.current) {
-        media.getTracks?.().forEach((track) => track.stop());
-        return;
-      }
-      streamRef.current = media;
-      setLoadStep(1);
-      setStatusText("Loading local speech recognition · first run may take a moment");
-
-      const asr = await getRoomVoiceASR((event) => {
-        if (runId !== sessionRunRef.current) return;
-        setLoadStep(event?.phase === "ready" ? 3 : event?.engine === "asr" ? 2 : 1);
-        if (event?.phase === "ready") setStatusText("Speech recognition is ready");
-        else if (event?.phase === "wasm" || event?.phase === "runtime") setStatusText("Preparing the local speech engine");
-        else setStatusText("Preparing the speech model");
-      });
-      if (runId !== sessionRunRef.current) return;
-      asrRef.current = asr;
-      setLoadStep(3);
-      sessionActiveRef.current = true;
-
-      const AudioContextClass = window.AudioContext || window.webkitAudioContext;
-      if (!AudioContextClass) throw new Error("This browser doesn't support live audio processing.");
-      const audioContext = new AudioContextClass({ sampleRate: 16000 });
-      audioContextRef.current = audioContext;
-      await audioContext.resume();
-      if (runId !== sessionRunRef.current) return;
-      const source = audioContext.createMediaStreamSource(media);
-      sourceRef.current = source;
-      const processor = audioContext.createScriptProcessor(4096, 1, 1);
-      processorRef.current = processor;
-      const silentGain = audioContext.createGain();
-      silentGain.gain.value = 0;
-      silentGainRef.current = silentGain;
-      processor.onaudioprocess = (event) => {
-        if (!sessionActiveRef.current) return;
-        const channel = event.inputBuffer.getChannelData(0);
-        const samples = resampleTo16k(channel, audioContext.sampleRate);
-        let chunks = [samples];
-        if (speakingRef.current) {
-          // Light-weight barge-in: after two consecutive speech-level mic frames,
-          // interrupt Kokoro and feed the buffered lead-in into the ASR stream.
-          let energy = 0;
-          for (let index = 0; index < channel.length; index += 1) energy += channel[index] * channel[index];
-          const rms = Math.sqrt(energy / Math.max(1, channel.length));
-          if (rms >= 0.035) {
-            speechInterruptFramesRef.current += 1;
-            if (speechInterruptFramesRef.current >= 2) {
-              const leadIn = speechInterruptBufferRef.current;
-              speechInterruptBufferRef.current = null;
-              speechInterruptFramesRef.current = 0;
-              stopSpeech();
-              chunks = leadIn ? [leadIn, samples] : [samples];
-            } else {
-              speechInterruptBufferRef.current = samples;
-              return;
-            }
-          } else {
-            speechInterruptFramesRef.current = 0;
-            speechInterruptBufferRef.current = null;
-            return;
-          }
+      const readyMic = await getRoomVoiceASR((event) => {
+        if (event?.engine !== "asr") return;
+        if (event.phase === "runtime") setLoadStep(1);
+        if (event.phase === "model") {
+          setLoadStep(2);
+          if (Number.isFinite(Number(event.progress))) setProgress(Number(event.progress));
+          setStatusText(event.file ? `Loading ${event.file}` : "Preparing the local speech model");
         }
-        chunks.forEach((chunk) => {
-          processingRef.current = processingRef.current
-            .then(() => processAudioChunk(chunk))
-            .catch((cause) => {
-              setError(cause?.message || "Speech recognition stopped unexpectedly.");
-            });
-        });
-      };
-      source.connect(processor);
-      processor.connect(silentGain);
-      silentGain.connect(audioContext.destination);
+        if (event.phase === "ready") setLoadStep(3);
+      });
+      asrRef.current = readyMic;
+      sessionActiveRef.current = true;
+      attachTranscriptHandlers();
+      await startRoomVoiceListening();
+      if (!sessionActiveRef.current) return;
+      listeningRef.current = true;
       setState("listening");
-      setStatusText("Listening · ask about ArcDraw or tell me what to create");
-      if (speechEnabled) {
-        setTtsState("loading");
-        loadKokoro().then(() => setTtsState("ready")).catch(() => setTtsState("error"));
-      }
+      setStatusText("Listening · ask about ArcDraw or tell me what to do");
+      setProgress(0);
     } catch (cause) {
-      if (runId !== sessionRunRef.current) return;
-      await captureCleanupRef.current?.();
+      sessionActiveRef.current = false;
+      listeningRef.current = false;
+      setRoomVoiceTranscriptHandlers();
       setState("idle");
       setStatusText("Voice mode is ready when the microphone is available");
-      setError(readableError(cause));
+      const message = friendlyVoiceError(cause);
+      setError(message);
+      toast.error(message);
     }
   }
 
   async function stopSession() {
+    activeTurnRef.current += 1;
     generationControllerRef.current?.abort();
-    queueRef.current = [];
-    setQueuedCount(0);
-    await captureCleanupRef.current?.();
+    generationControllerRef.current = null;
+    busyRef.current = false;
+    queuedTranscriptRef.current = "";
+    clearPartialCommit();
+    partialTranscriptRef.current = "";
+    sessionActiveRef.current = false;
+    listeningRef.current = false;
+    try { await stopRoomVoiceListening({ clearHandlers: true }); } catch { /* the engine remains cached */ }
+    stopSpeech();
     setState("idle");
     setStatusText("Voice session ended");
   }
 
   async function submitDraft() {
     const command = draft.trim();
-    if (command.length < 1) return;
+    if (!command) return;
     setDraft("");
-    if (asrRef.current) {
-      processingRef.current = processingRef.current.then(() => asrRef.current?.resetStream?.());
-      await processingRef.current.catch(() => {});
-    }
-    enqueueRequest(command);
+    await runVoiceRequest(command);
   }
 
   useEffect(() => {
-    function onKey(event) {
-      if (event.key === "Escape") onClose?.();
-    }
+    function onKey(event) { if (event.key === "Escape") onClose?.(); }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
@@ -659,22 +937,27 @@ export default function RoomVoicePanel({
 
   useEffect(() => {
     historyEndRef.current?.scrollIntoView({ block: "end", behavior: "smooth" });
-  }, [messages, state]);
+  }, [messages, state, pendingAction]);
 
   useEffect(() => () => {
+    activeTurnRef.current += 1;
     sessionActiveRef.current = false;
+    listeningRef.current = false;
+    busyRef.current = false;
+    actionBusyRef.current = false;
+    if (partialCommitTimerRef.current !== null) window.clearTimeout(partialCommitTimerRef.current);
     generationControllerRef.current?.abort();
-    queueRef.current = [];
-    stopSpeech();
-    void captureCleanupRef.current?.();
+    setRoomVoiceTranscriptHandlers();
+    try { void stopRoomVoiceListening(); } catch { /* The browser may already be closing. */ }
+    try { window.speechSynthesis?.cancel(); } catch { /* ignore */ }
   }, []);
 
   const isBusy = ["loading", "thinking"].includes(state);
   const active = sessionActiveRef.current;
   const stateLabel = state === "loading" ? "Preparing" : state === "listening" ? "Listening" : state === "thinking" ? "Thinking" : state === "speaking" ? "Speaking" : "Standby";
-  const loadPercent = Math.round(((loadStep + 1) / LOAD_STEPS.length) * 100) - (state === "loading" && loadStep < 3 ? 12 : 0);
+  const loadPercent = Math.max(8, Math.min(100, Math.round(progress || (loadStep + 1) * 22)));
   const headline = state === "listening" ? "I'm listening" : state === "thinking" ? "Thinking with you" : state === "speaking" ? "ArcDraw is speaking" : state === "loading" ? "Getting voice ready" : "Talk to ArcDraw";
-  const canSend = draft.trim().length > 0 && isAuthenticated;
+  const canSend = draft.trim().length > 0 && !actionBusy;
 
   function onDraftKey(event) {
     if (event.key === "Enter" && !event.shiftKey) {
@@ -706,7 +989,7 @@ export default function RoomVoicePanel({
                   className={`rv-mic ${active ? "is-on" : ""}`}
                   type="button"
                   onClick={state === "speaking" ? stopSpeech : (active ? stopSession : startSession)}
-                  disabled={state === "loading" || !isAuthenticated}
+                  disabled={state === "loading"}
                   aria-label={active ? "End voice session" : "Start voice session"}
                 >
                   {isBusy ? <LoaderCircle size={44} className="rv-spin" /> : state === "speaking" ? <Volume2 size={44} /> : active ? <MicOff size={44} /> : <Mic size={44} />}
@@ -718,8 +1001,8 @@ export default function RoomVoicePanel({
 
               {state === "loading" && (
                 <div className="rv-load" role="status" aria-live="polite">
-                  <div className="rv-load-meta"><b>{Math.max(8, loadPercent)}%</b><span>{elapsed}s elapsed</span></div>
-                  <div className="ag-bar-track"><span style={{ width: `${Math.max(8, loadPercent)}%` }} /></div>
+                  <div className="rv-load-meta"><b>{loadPercent}%</b><span>{elapsed}s elapsed</span></div>
+                  <div className="ag-bar-track"><span style={{ width: `${loadPercent}%` }} /></div>
                   <ol className="ag-steps">
                     {LOAD_STEPS.map((step, index) => {
                       const done = index < loadStep || loadStep === 3;
@@ -732,16 +1015,15 @@ export default function RoomVoicePanel({
                       );
                     })}
                   </ol>
-                  <div className="rv-first"><Download size={15} /><p>First use downloads the local speech models. Your browser caches them for future Board visits; clearing browser storage may require another download.</p></div>
+                  <div className="rv-first"><ShieldCheck size={15} /><p>Speech is processed on this device. The small model is cached by your browser after its first download and reused on future Board visits.</p></div>
                 </div>
               )}
 
               {state === "thinking" && <div className="rv-think"><div className="ag-bar-track"><span style={{ width: `${Math.max(6, progress)}%` }} /></div><small>{Math.round(progress)}%</small></div>}
               {state === "speaking" && <button className="rv-interrupt" type="button" onClick={stopSpeech}><Pause size={14} /> Interrupt</button>}
-              {active && ttsState === "loading" && state !== "speaking" && <div className="rv-tts-note"><LoaderCircle size={13} className="rv-spin" /> Loading the reply voice in the background. You can already talk.</div>}
-              {!isAuthenticated && <button className="ag-go rv-signin-big" type="button" onClick={onRequireAccount}><LogIn size={15} /> Sign in to use the Voice Agent</button>}
+              {!isAuthenticated && <small className="rv-readonly">Local voice actions work without an account. Sign in for AI answers and generated designs.</small>}
               {readOnly && <small className="rv-readonly">You can ask questions here. Canvas changes need edit access.</small>}
-              {state === "idle" && isAuthenticated && <button className="ag-go rv-start" type="button" onClick={startSession}><Mic size={16} /> Start talking</button>}
+              {state === "idle" && <button className="ag-go rv-start" type="button" onClick={startSession}><Mic size={16} /> Start talking</button>}
             </div>
           </section>
 
@@ -752,28 +1034,38 @@ export default function RoomVoicePanel({
                 <div className="rv-empty">
                   <span className="rv-empty-icon"><Sparkles size={22} /></span>
                   <strong>Talk about anything in ArcDraw</strong>
-                  <p>Ask questions about the app or this Board, or tell me what you want to create and change. I can do both.</p>
+                  <p>Ask about the app, open a section, manage projects, or ask me to design something. I'll ask before making changes.</p>
                   <div className="ag-ideas"><div>{VOICE_IDEAS.map((idea) => { const Icon = idea.icon; return <button type="button" key={idea.id} onClick={() => setDraft(idea.prompt)}><Icon size={15} /> {idea.label}</button>; })}</div></div>
                 </div>
               ) : messages.map((message) => (
                 <div key={message.id} className={`rv-message rv-message-${message.role} ${message.kind === "error" ? "is-error" : ""}`}>
                   <span className="rv-avatar">{message.role === "user" ? <User size={15} /> : <Sparkles size={15} />}</span>
                   <div><b>{message.role === "user" ? "You" : "ArcDraw"}</b><p>{message.text}</p></div>
-                  {message.kind === "success" && <Check size={15} className="rv-ok" />}
+                  {message.kind === "success" && <Check size={14} className="rv-ok" />}
                 </div>
               ))}
-              {state === "thinking" && <div className="rv-message rv-message-assistant"><span className="rv-avatar"><Sparkles size={15} /></span><div><b>ArcDraw</b><p className="rv-typing"><i /><i /><i /></p></div></div>}
+              {pendingAction && (
+                <div className="rv-action-card" role="group" aria-label="Action approval">
+                  <div className="rv-action-card-head"><span><ShieldCheck size={15} /> Approval required</span><small>Nothing changes until you approve</small></div>
+                  <strong>{pendingAction.title}</strong>
+                  <p>{pendingAction.description}</p>
+                  <div className="rv-action-card-buttons">
+                    <button type="button" className="ag-go" disabled={actionBusy} onClick={() => void approvePendingAction()}>{actionBusy ? <LoaderCircle size={14} className="rv-spin" /> : <Check size={14} />} Approve</button>
+                    <button type="button" className="rv-action-cancel" disabled={actionBusy} onClick={() => void cancelPendingAction()}>Cancel</button>
+                  </div>
+                </div>
+              )}
+              {state === "thinking" && messages[messages.length - 1]?.kind !== "streaming" && <div className="rv-message rv-message-assistant"><span className="rv-avatar"><Sparkles size={15} /></span><div><b>ArcDraw</b><p className="rv-typing"><i /><i /><i /></p></div></div>}
               <div ref={historyEndRef} />
             </div>
-            {queuedCount > 0 && <div className="rv-queue"><LoaderCircle size={13} className="rv-spin" /> {queuedCount} more {queuedCount === 1 ? "request" : "requests"} queued</div>}
-            {error && <div className="ag-error" role="alert"><strong>Couldn't finish</strong><span>{error}</span></div>}
+            {error && <div className="ag-error" role="alert"><strong>Try again</strong><span>{error}</span></div>}
             <div className="ag-composer rv-composer">
               <textarea
                 id="rv-transcript"
                 value={draft}
                 onChange={(event) => setDraft(event.target.value)}
                 onKeyDown={onDraftKey}
-                placeholder={active ? "Your words appear here as you speak" : "Ask about ArcDraw, this Board, or request a design"}
+                placeholder={active ? "Your words appear here as you speak" : "Ask about ArcDraw, open a section, or request a design"}
                 rows={3}
                 maxLength={1600}
                 disabled={false}

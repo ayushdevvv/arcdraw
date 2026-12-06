@@ -87,8 +87,14 @@ const voiceRequestSchema = z.object({
     selected: z.array(z.object({ type: z.string().max(30).optional(), text: z.string().max(180).optional(), name: z.string().max(180).optional() })).max(12).optional(),
     overview: z.array(z.object({ type: z.string().max(30).optional(), text: z.string().max(120).optional(), name: z.string().max(120).optional() })).max(45).optional()
   }).optional().default({}),
-  conversation: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(500) })).max(8).optional().default([])
+  conversation: z.array(z.object({ role: z.enum(["user", "assistant"]), content: z.string().max(500) })).max(8).optional().default([]),
+  stream: z.boolean().optional().default(false)
 });
+
+function writeVoiceEvent(res, event, data) {
+  if (res.destroyed || res.writableEnded) return;
+  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
 
 export async function answerVoiceAgent(req, res) {
   const parsed = voiceRequestSchema.safeParse(req.body);
@@ -96,19 +102,59 @@ export async function answerVoiceAgent(req, res) {
     const error = new ApiError(400, "Send a voice message between 1 and 1,600 characters.", "VOICE_MESSAGE_INVALID", parsed.error.flatten());
     return res.status(error.statusCode || 400).json({ success: false, error: { code: error.code, message: error.message, details: error.details } });
   }
+
   const controller = new AbortController();
-  const abort = () => { if (!controller.signal.aborted) controller.abort(); };
+  const abort = () => { if (!res.writableEnded && !controller.signal.aborted) controller.abort(); };
   req.once("aborted", abort);
   res.once("close", abort);
+  let heartbeat = null;
+
   try {
+    if (parsed.data.stream) {
+      res.status(200);
+      res.set({
+        "Content-Type": "text/event-stream; charset=utf-8",
+        "Cache-Control": "no-cache, no-transform",
+        Connection: "keep-alive",
+        "X-Accel-Buffering": "no"
+      });
+      res.flushHeaders?.();
+      heartbeat = setInterval(() => {
+        if (!res.destroyed && !res.writableEnded) res.write(": keep-alive\n\n");
+      }, 12000);
+      heartbeat.unref?.();
+      const data = await replyToVoiceMessage({
+        ...parsed.data,
+        signal: controller.signal,
+        onDelta: (text) => writeVoiceEvent(res, "delta", { text })
+      });
+      writeVoiceEvent(res, "done", { reply: data.reply });
+      res.end();
+      return;
+    }
+
     const data = await replyToVoiceMessage({ ...parsed.data, signal: controller.signal });
     if (!res.destroyed && !res.writableEnded) res.json({ success: true, data });
   } catch (error) {
     if (res.destroyed || res.writableEnded) return;
     const status = Number(error?.statusCode) || 500;
-    res.status(status).json({ success: false, error: { code: error?.code || "VOICE_AGENT_FAILED", message: error?.message || "ArcDraw Voice Agent could not answer." } });
+    if (parsed.data.stream && res.headersSent) {
+      writeVoiceEvent(res, "error", {
+        code: error?.code || "VOICE_AGENT_FAILED",
+        message: error?.message || "ArcDraw is busy right now. Please try again in a moment.",
+        status
+      });
+      res.end();
+    } else {
+      res.status(status).json({ success: false, error: {
+        code: error?.code || "VOICE_AGENT_FAILED",
+        message: error?.message || "ArcDraw is busy right now. Please try again in a moment."
+      } });
+    }
   } finally {
+    if (heartbeat) clearInterval(heartbeat);
     req.removeListener("aborted", abort);
     res.removeListener("close", abort);
+    if (parsed.data.stream && !res.writableEnded && !res.destroyed) res.end();
   }
 }

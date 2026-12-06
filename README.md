@@ -31,29 +31,15 @@ There is deliberately **no root `package.json`, no root `node_modules` and no np
 
 ```powershell
 cd frontend
-Copy-Item .env.example .env
-$env:SKIP_SHERPA_DOWNLOAD = "1"
-$env:SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS = "1"
 npm install
 npm run dev
 ```
 
 Open `http://localhost:5173`.
 
-When a Board room opens, ArcDraw begins warming the local Sherpa-ONNX speech recognizer and Kokoro-82M speech synthesizer in a non-blocking background task. The model files are stored in browser caches where supported, so they are reused on later visits instead of being intentionally downloaded for every voice session; a first visit or browser cache eviction may still require a download. Microphone audio is processed locally. Recognized text is sent to the backend Voice Agent for conversation and ArcDraw/Board questions, or to the existing Design Agent when the user gives a clear canvas-change instruction. Both AI paths use the backend's Groq-compatible provider configuration. Voice replies can be muted, and users can interrupt spoken replies.
+When a Board room opens, ArcDraw begins warming the Moonshine WebAssembly streaming speech recognizer in a non-blocking background task. Microphone audio is processed locally. Recognized text is sent to the backend Voice Agent for conversation and ArcDraw/Board questions, or to the existing Design Agent when the user gives a clear canvas-change instruction. Spoken replies use the browser/operating-system SpeechSynthesis engine, so no second speech model needs to download. Browser caching may reuse Moonshine assets on later visits; a first visit or cache eviction may still require a download.
 
-For CI builds (including Vercel), set these frontend build environment variables so Sherpa's unused native Android/iOS prebuilt download is skipped. ArcDraw uses Sherpa's browser/WASM runtime, not its React Native native binaries:
-
-```env
-SKIP_SHERPA_DOWNLOAD=1
-SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS=1
-```
-
-The frontend `.npmrc` also sets `onnxruntime-node-install-cuda=skip`. This prevents the transitive `onnxruntime-node` 1.21.x installer from attempting to download its optional Linux CUDA execution-provider archive during Vercel's dependency installation. The browser app uses ONNX Runtime Web/WASM and does not use the Node CUDA provider. Keep this setting in `.npmrc`; it is not one of the Vercel environment variables.
-
-**Vercel setup:** add `SKIP_SHERPA_DOWNLOAD=1` and `SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS=1` under Project Settings → Environment Variables for Production and Preview (and Development if you use Vercel Development). Local PowerShell `$env:` assignments only affect that terminal session and do not configure Vercel. Redeploy after adding or changing environment variables.
-
-After adding the Sherpa and Kokoro dependencies, run `npm install` in `frontend/` once to refresh `frontend/package-lock.json` before using `npm ci` in CI or committing the lockfile.
+**Vercel setup:** the required cross-origin isolation headers for the local WebAssembly voice runtime are already configured in `frontend/vercel.json`. No Sherpa/Kokoro-specific Vercel environment variables are required by the current Moonshine + SpeechSynthesis implementation. The frontend `.npmrc` retains `onnxruntime-node-install-cuda=skip` as a guard against optional CUDA downloads if a future dependency brings in the Node runtime; the reconciled frontend lockfile no longer includes the previous unused Sherpa React Native, Kokoro or ONNX Runtime Node dependency chain.
 
 Build and preview the production app:
 
@@ -120,7 +106,7 @@ Google/GitHub OAuth and Brevo email delivery are optional for local development.
 - Project Kanban with drag-and-drop status changes, a list view, task/milestone links, subtasks, dependency relationships with cycle-prevention in the editor, and room-level assignments.
 - Board Design Studio with layers, grouping/ungrouping, frame presets, reusable component masters/instances, basic properties and variants, room color tokens, geometric auto layout and presentation mode. This remains an Excalidraw-backed design toolkit, not a complete native Figma replacement. See [`docs/design-studio.md`](docs/design-studio.md).
 - ArcDraw Design Agent: LangGraph-powered natural-language-to-canvas generation using Groq `openai/gpt-oss-120b`. It creates a validated preview made from editable native canvas objects; users approve before applying it. Progress is streamed to the panel, and the resulting scene uses the existing local-save and Yjs sync flow. Provider keys stay on the server.
-- ArcDraw Voice Agent: a microphone icon in the Board room dock opens a compact conversational panel. It answers questions about ArcDraw and the current Board, handles greetings and follow-up conversation, and routes explicit canvas-change requests to the separate LangGraph/Groq Design Agent. Sherpa-ONNX performs streaming speech recognition and Kokoro-82M speaks replies locally. Both engines warm in the background when a Board room opens; browser Cache Storage/HTTP cache retains model files so they are not intentionally downloaded for each session. Notes rooms do not show the voice tool.
+- ArcDraw Voice Agent: a microphone icon in the Board room dock opens a compact conversational panel. It answers questions about ArcDraw and the current Board, handles greetings and follow-up conversation, routes explicit canvas-change requests to the separate LangGraph/Groq Design Agent, and prepares app navigation/workspace actions that require explicit approval. Moonshine WebAssembly performs local streaming speech recognition; browser/OS SpeechSynthesis speaks replies. The recognizer warms in the background when a Board room opens and browser caching reuses model assets where supported. Notes rooms do not show the voice tool.
 - Same-Wi-Fi LAN-hosted collaboration setup using the existing Express + Socket.IO service. See [`docs/lan-collaboration.md`](docs/lan-collaboration.md).
 
 ## ArcDraw Workspace Ecosystem
@@ -229,3 +215,8 @@ Production REST calls are routed through the frontend origin so Chrome does not 
 ## Browser-first flow
 
 The application is available without login for local browser work. The project ecosystem stores guest workspaces in Dexie/IndexedDB; shared collaboration and production API keys require an account. Developer documentation and isolated sandbox keys live at `/developer`. See [Browser-first flow](docs/BROWSER_FIRST_FLOW.md) for route, storage, security-boundary, and deployment details.
+
+
+## Voice Agent production notes
+
+The Board Voice Agent uses Moonshine WebAssembly for local streaming speech recognition and the browser/operating-system SpeechSynthesis engine for spoken replies. Recognition models warm in the background after a Board opens and are cached where browser storage allows. Conversational replies use the separate `AI_VOICE_MODEL` backend setting (default `openai/gpt-oss-20b`); canvas design generation retains `AI_MODEL` (default `openai/gpt-oss-120b`). Navigation and supported workspace mutations are proposed for explicit user approval before execution.

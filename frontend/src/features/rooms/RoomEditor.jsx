@@ -125,13 +125,13 @@ function inferComponentProperties(elements = []) {
   return properties.slice(0, 40);
 }
 
-export default function RoomEditor({ guestId, boardId, shareToken = null, onBack, onAccountRequired, onSignIn, user, isAuthenticated = false, joinRequestCount = 0, joinRequests = [], resolvingJoinId = "", onResolveJoinRequest, onOpenJoinRequests }) {
+export default function RoomEditor({ guestId, boardId, shareToken = null, onBack, onAccountRequired, onSignIn, user, isAuthenticated = false, joinRequestCount = 0, joinRequests = [], resolvingJoinId = "", onResolveJoinRequest, onOpenJoinRequests, onNavigate }) {
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [isPhone, setIsPhone] = useState(function () { return typeof window !== "undefined" && window.matchMedia("(max-width: 599px)").matches; });
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
-  // Warm local ASR and TTS in the background as soon as a Board is loaded.
-  // This does not block the canvas or prompt for microphone permission.
+  // Warm the small streaming speech recognizer in the background after a Board renders.
+  // The Board remains interactive and no microphone permission is requested until the user starts Voice Agent.
   useEffect(() => {
     if (!board || board.kind === "notes") return undefined;
     let cancelled = false;
@@ -144,9 +144,9 @@ export default function RoomEditor({ guestId, boardId, shareToken = null, onBack
       });
     };
     if (typeof window.requestIdleCallback === "function") {
-      idleId = window.requestIdleCallback(warm, { timeout: 1600 });
+      idleId = window.requestIdleCallback(warm, { timeout: 350 });
     } else {
-      timerId = window.setTimeout(warm, 450);
+      timerId = window.setTimeout(warm, 80);
     }
     return () => {
       cancelled = true;
@@ -937,6 +937,47 @@ export default function RoomEditor({ guestId, boardId, shareToken = null, onBack
   const handleOpenVoice = () => {
     if (board?.kind === "notes") return;
     setRightPanel((current) => current === "voice" ? null : "voice");
+  };
+
+  const handleVoiceOpenSection = (section) => {
+    switch (section) {
+      case "discussion":
+      case "studio":
+        setRightPanel(section);
+        return;
+      case "project":
+        setRightPanel("project");
+        return;
+      case "agent":
+        setRightPanel("agent");
+        return;
+      case "voice":
+        handleOpenVoice();
+        return;
+      case "share":
+        setShareOpen(true);
+        return;
+      case "history":
+        setHistoryOpen(true);
+        return;
+      case "commit":
+        setCommitOpen(true);
+        return;
+      case "review":
+        setReviewOpen(true);
+        return;
+      case "submit":
+        setSubmitOpen(true);
+        return;
+      case "mode":
+        setModeOpen(true);
+        return;
+      case "presentation":
+        startPresentation();
+        return;
+      default:
+        return;
+    }
   };
 
   const projectItemPatch = (before, after) => {
@@ -1975,6 +2016,9 @@ export default function RoomEditor({ guestId, boardId, shareToken = null, onBack
       {rightPanel === "voice" && !isNotesRoom && (
         <RoomVoicePanel
           room={board}
+          guestId={guestId}
+          onNavigate={onNavigate}
+          onOpenSection={handleVoiceOpenSection}
           elements={sceneElements}
           selectedElementIds={selectedElementIds}
           readOnly={readOnly}

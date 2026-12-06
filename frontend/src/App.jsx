@@ -32,10 +32,12 @@ export default function App() {
   const roomMatch = route.match(/^\/room\/([^/]+)$/);
   const legacyBoardMatch = route.match(/^\/board\/([^/]+)$/);
   const boardMatch = roomMatch || legacyBoardMatch;
+  const projectSectionMatch = route.match(/^\/project\/(tasks|channels|teams|integrations|boards|docs|chat)$/);
+  const isProjectRoute = route === "/project" || Boolean(projectSectionMatch);
 
   useEffect(() => {
-    if ((route === "/workspace" || route === "/project" || boardMatch || shareMatch) && !session) start();
-  }, [route, session, start]);
+    if ((route === "/workspace" || isProjectRoute || boardMatch || shareMatch) && !session) start();
+  }, [route, isProjectRoute, session, start]);
 
   // OAuth providers return to the application root. Restore the route that prompted sign-in.
   // This also catches the case where the redirect never reached the app at all
@@ -117,7 +119,7 @@ export default function App() {
   let content;
   if (shareMatch) {
     content = session ? (
-      <RoomEditor guestId={session.guestId} shareToken={decodeURIComponent(shareMatch[1])} onBack={backToWorkspace} onAccountRequired={(action) => requireAccountForAction(isAuthenticated, action)} onSignIn={() => openAuth(route)} user={user} isAuthenticated={isAuthenticated} joinRequestCount={joinInbox.requests.length} onOpenJoinRequests={() => setJoinInboxOpen(true)} />
+      <RoomEditor guestId={session.guestId} shareToken={decodeURIComponent(shareMatch[1])} onBack={backToWorkspace} onAccountRequired={(action) => requireAccountForAction(isAuthenticated, action)} onSignIn={() => openAuth(route)} user={user} isAuthenticated={isAuthenticated} joinRequestCount={joinInbox.requests.length} onOpenJoinRequests={() => setJoinInboxOpen(true)} onNavigate={navigate} />
     ) : <div className="editor-loading">Opening shared room…</div>;
   } else if (route.startsWith("/auth/")) {
     content = <AuthPage route={route} navigate={navigate} onGuest={openWorkspace} redirectTo={sessionStorage.getItem(POST_AUTH_ROUTE_KEY) || "/workspace"} />;
@@ -136,20 +138,22 @@ export default function App() {
         resolvingJoinId={joinInbox.resolvingId}
         onResolveJoinRequest={joinInbox.resolve}
         onOpenJoinRequests={() => setJoinInboxOpen(true)}
+        onNavigate={navigate}
       />
     ) : <div className="editor-loading">Opening your room…</div>;
   } else if (route === "/developer" || route.startsWith("/developer/")) {
     content = <DeveloperPortal route={route} navigate={navigate} onBack={() => navigate("/")} onSignIn={() => openAuth(route)} user={user} isAuthenticated={isAuthenticated} />;
-  } else if (route === "/project") {
+  } else if (isProjectRoute) {
     content = isLoading ? <PageLoader label="Checking your workspace session…" /> : session ? (
       <EcosystemHub
         user={user || { id: "local-guest", name: "You", email: "", avatarUrl: null }}
         guestId={session.guestId}
         localMode={!isAuthenticated}
+        initialTab={projectSectionMatch?.[1] || "overview"}
         onBackWorkspace={() => navigate("/workspace")}
         onOpenBoard={openBoard}
         onOpenDeveloper={openDeveloper}
-        onSignIn={() => openAuth("/project")}
+        onSignIn={() => openAuth(route)}
       />
     ) : <PageLoader label="Opening your local workspace…" />;
   } else if (route === "/workspace") {
