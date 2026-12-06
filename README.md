@@ -12,8 +12,8 @@ Shared canvas. Project planning. Voice and design agents. Developer API. Windows
 
 <div align="center">
 
-<video src="docs/media/ArcDraw_Launch.mp4" poster="docs/media/ArcDraw_Launch_poster.png" controls muted playsinline width="860">
-  Your viewer does not play embedded video. Add `docs/media/ArcDraw_Launch.mp4` before publishing, or open the <a href="docs/media/ArcDraw_Launch.mp4">ArcDraw launch video</a> directly.
+<video src="docs/media/ArcDraw_Launch.mp4" controls muted playsinline width="860">
+ <a href="docs/media/ArcDraw_Launch.mp4">ArcDraw launch video</a> 
 </video>
 
 <sub>The poster is included. Add your final recording at `docs/media/ArcDraw_Launch.mp4` before pushing. See [`docs/media/README.md`](docs/media/README.md).</sub>
