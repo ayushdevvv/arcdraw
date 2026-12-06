@@ -200,9 +200,9 @@ export function planVoiceAppAction(input) {
 }
 
 export function isVoiceApproval(text) {
-  return /^(?:yes|yeah|yep|sure|confirm|approve|approved|go ahead|do it|please do|that's fine|sounds good)[.!\s]*$/i.test(String(text || "").trim());
+  return /^(?:yes|yeah|yep|sure|confirm|accept|accepted|approve|approved|go ahead|do it|please do|that's fine|sounds good)[.!\s]*$/i.test(String(text || "").trim());
 }
 
 export function isVoiceCancellation(text) {
-  return /^(?:no|nope|cancel|cancel it|don't|do not|never mind|nevermind|stop)[.!\s]*$/i.test(String(text || "").trim());
+  return /^(?:no|nope|cancel|cancel it|reject|rejected|decline|don't|do not|never mind|nevermind|stop)[.!\s]*$/i.test(String(text || "").trim());
 }

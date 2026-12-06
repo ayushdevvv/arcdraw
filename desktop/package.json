@@ -1,12 +1,12 @@
 {
   "name": "arcdraw-desktop",
-  "version": "0.16.8",
+  "version": "0.16.9",
   "private": true,
   "description": "ArcDraw desktop workspace",
   "type": "module",
   "main": "src/main.mjs",
   "engines": {
-    "node": ">=22.12.0"
+    "node": "22.x"
   },
   "scripts": {
     "dev:renderer": "npm --prefix ../frontend run dev",
@@ -85,5 +85,6 @@
         "AppImage"
       ]
     }
-  }
+  },
+  "packageManager": "npm@10.9.2"
 }

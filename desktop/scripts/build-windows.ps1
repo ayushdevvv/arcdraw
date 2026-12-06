@@ -4,9 +4,7 @@ $repoRoot = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Write-Host "Building ArcDraw's bundled web application..." -ForegroundColor Cyan
 Push-Location (Join-Path $repoRoot "frontend")
 try {
-    $env:SKIP_SHERPA_DOWNLOAD = "1"
-    $env:SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS = "1"
-    npm install --no-audit --no-fund
+    npm ci --no-audit --no-fund
     npm run build:desktop
 }
 finally {

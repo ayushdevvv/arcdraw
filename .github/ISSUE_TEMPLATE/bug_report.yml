@@ -1,0 +1,43 @@
+name: Bug report
+description: Report a reproducible ArcDraw issue
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove personal data, access tokens and API keys from screenshots and logs.
+  - type: input
+    id: area
+    attributes:
+      label: Product area
+      description: Web, Board, Notes, Voice Agent, Design Agent, Desktop, SDK, API or Figma plugin
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: 1. Open… 2. Select… 3. Observe…
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behaviour
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behaviour and safe logs
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser / OS / runtime

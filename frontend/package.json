@@ -1,10 +1,10 @@
 {
   "name": "arcdraw-client",
   "private": true,
-  "version": "0.15.4",
+  "version": "0.16.9",
   "type": "module",
   "engines": {
-    "node": "^20.19.0 || >=22.12.0"
+    "node": "22.x"
   },
   "scripts": {
     "copy:assets": "node scripts/copy-excalidraw-assets.js",
@@ -38,5 +38,6 @@
   "overrides": {
     "react": "19.3.1",
     "react-dom": "19.3.1"
-  }
+  },
+  "packageManager": "npm@10.9.2"
 }

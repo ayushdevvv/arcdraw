@@ -742,7 +742,7 @@ export default function RoomVoicePanel({
           await cancelPendingAction();
           return;
         }
-        await respond("I still have an action waiting for your approval. Say approve to continue or cancel to leave it unchanged.");
+        await respond("I still have an action waiting for your approval. Say accept to continue or reject to leave it unchanged.");
         return;
       }
 
@@ -822,8 +822,8 @@ export default function RoomVoicePanel({
         type: "apply-design",
         title: `Apply ${design.title || "this design"} to the Board?`,
         description: design.mode === "update-selection"
-          ? `I'll update ${design.edits?.length || "the selected"} selected object(s). Nothing changes until you approve.`
-          : `I've prepared ${design.title || "your design"} with ${design.elements?.length || 0} editable objects. Nothing changes until you approve.`,
+          ? `I'll update ${design.edits?.length || "the selected"} selected object(s). Nothing changes until you accept.`
+          : `I've prepared ${design.title || "your design"} with ${design.elements?.length || 0} editable objects. Nothing changes until you accept.`,
         design,
         successText
       };
@@ -1045,13 +1045,13 @@ export default function RoomVoicePanel({
                 </div>
               ))}
               {pendingAction && (
-                <div className="rv-action-card" role="group" aria-label="Action approval">
-                  <div className="rv-action-card-head"><span><ShieldCheck size={15} /> Approval required</span><small>Nothing changes until you approve</small></div>
+                <div className="rv-approval" role="group" aria-label="Action approval">
+                  <div className="rv-approval-head"><span><ShieldCheck size={15} /> Approval required</span><small>Nothing changes until you accept</small></div>
                   <strong>{pendingAction.title}</strong>
                   <p>{pendingAction.description}</p>
-                  <div className="rv-action-card-buttons">
-                    <button type="button" className="ag-go" disabled={actionBusy} onClick={() => void approvePendingAction()}>{actionBusy ? <LoaderCircle size={14} className="rv-spin" /> : <Check size={14} />} Approve</button>
-                    <button type="button" className="rv-action-cancel" disabled={actionBusy} onClick={() => void cancelPendingAction()}>Cancel</button>
+                  <div className="rv-approval-actions">
+                    <button type="button" className="rv-accept" disabled={actionBusy} onClick={() => void approvePendingAction()}>{actionBusy ? <LoaderCircle size={15} className="rv-spin" /> : <Check size={15} />} Accept</button>
+                    <button type="button" className="rv-reject" disabled={actionBusy} onClick={() => void cancelPendingAction()}><X size={15} /> Reject</button>
                   </div>
                 </div>
               )}

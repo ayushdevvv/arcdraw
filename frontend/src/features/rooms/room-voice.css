@@ -107,3 +107,25 @@ html[data-theme="dark"] .rv-message.is-error { background: #2a1010; border-color
 @media (prefers-reduced-motion: reduce) { .rv-ring, .rv-eq i, .rv-typing i, .rv-spin { animation: none !important; } }
 .ag-head h2, .ag-head .ag-signin { white-space: nowrap; }
 @media (max-width: 520px) { .ag-head .ag-signin { padding: 0 9px; font-size: 12px; } .ag-head h2 { font-size: 14px; } }
+
+/* Human approval: one Accept and one Reject button, side by side */
+.rv-approval { display: grid; gap: 8px; padding: 14px 16px; border: 2px solid #18181b; border-radius: 0; background: #fff; animation: ag-in .3s ease both; }
+.rv-approval-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
+.rv-approval-head span { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: .06em; color: #18181b; }
+.rv-approval-head small { font-size: 12px; font-weight: 700; color: #71717a; }
+.rv-approval strong { font-size: 15px; font-weight: 800; color: #18181b; overflow-wrap: anywhere; }
+.rv-approval p { margin: 0; font-size: 14px; font-weight: 600; line-height: 1.5; color: #52525b; overflow-wrap: anywhere; }
+.rv-approval-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+.rv-accept, .rv-reject { height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 14px; border-radius: 0; font-size: 13px; font-weight: 800; letter-spacing: .02em; cursor: pointer; transition: background .15s, color .15s, opacity .15s; }
+.rv-accept { border: 2px solid #16a34a; background: #16a34a; color: #fff; }
+.rv-accept:hover:not(:disabled) { background: #15803d; border-color: #15803d; }
+.rv-reject { border: 2px solid #dc2626; background: #fff; color: #dc2626; }
+.rv-reject:hover:not(:disabled) { background: #dc2626; color: #fff; }
+.rv-accept:disabled, .rv-reject:disabled { opacity: .45; cursor: not-allowed; }
+.rv-accept:focus-visible, .rv-reject:focus-visible { outline: 3px solid #18181b; outline-offset: 2px; }
+html[data-theme="dark"] .rv-approval { background: #18181b; border-color: #fafafa; }
+html[data-theme="dark"] .rv-approval-head span, html[data-theme="dark"] .rv-approval strong { color: #fafafa; }
+html[data-theme="dark"] .rv-approval-head small, html[data-theme="dark"] .rv-approval p { color: #a1a1aa; }
+html[data-theme="dark"] .rv-reject { background: #18181b; border-color: #f87171; color: #f87171; }
+html[data-theme="dark"] .rv-reject:hover:not(:disabled) { background: #f87171; color: #18181b; }
+html[data-theme="dark"] .rv-accept:focus-visible, html[data-theme="dark"] .rv-reject:focus-visible { outline-color: #fafafa; }

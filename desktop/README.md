@@ -5,7 +5,7 @@ ArcDraw Desktop is the Electron distribution of the existing ArcDraw React appli
 ## Requirements
 
 - Windows 10 or 11, 64-bit for the initial public installer
-- Node.js 22.12 or newer for local development/builds
+- Node.js 22 LTS (22.12 or newer) for local development/builds
 - npm
 
 ## Run locally
@@ -14,9 +14,7 @@ From the repository root:
 
 ```powershell
 cd frontend
-$env:SKIP_SHERPA_DOWNLOAD = "1"
-$env:SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS = "1"
-npm install
+npm ci
 npm run build:desktop
 cd ..\desktop
 npm install
@@ -33,16 +31,14 @@ npm start
 
 ```powershell
 cd frontend
-$env:SKIP_SHERPA_DOWNLOAD = "1"
-$env:SITEED_SHERPA_ONNX_ALLOW_MISSING_PREBUILTS = "1"
-npm install
+npm ci
 npm run build:desktop
 cd ..\desktop
 npm install
 npm run dist:win
 ```
 
-The installer is written to `desktop/dist/ArcDraw-Setup.exe`. The first install uses `npm install` so the new voice dependencies are recorded in the frontend lockfile; commit the refreshed `frontend/package-lock.json` before switching local and CI builds back to `npm ci`.
+The installer is written to `desktop/dist/ArcDraw-Setup.exe`. Install dependencies from the `frontend/` and `desktop/` package directories; do not commit `node_modules/` or generated `dist/` output.
 
 For a one-command Windows build, run this from the repository root in PowerShell:
 
@@ -57,13 +53,11 @@ Before publishing, deploy the matching `backend` source to Render and the matchi
 The repository includes `.github/workflows/release-desktop.yml`. Push the completed source to `ayushdevvv/arcdraw`, then create and push a version tag matching the `desktop/package.json` version:
 
 ```powershell
-git tag v0.16.8
-git push origin v0.16.8
+git tag v0.16.9
+git push origin v0.16.9
 ```
 
 GitHub Actions builds the Windows renderer and NSIS installer on `windows-latest`, then publishes `ArcDraw-Setup.exe` and Electron update metadata to the GitHub release using the repository's built-in `GITHUB_TOKEN`.
-
-The website's Windows download button points to the stable release asset. It will return a 404 until the first successful tagged desktop release is published.
 
 The website's Windows download button points to:
 

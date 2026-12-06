@@ -5,7 +5,7 @@ Independent React JSX + Vite application.
 ```powershell
 cd frontend
 Copy-Item .env.example .env
-npm install
+npm ci
 npm run dev
 ```
 
