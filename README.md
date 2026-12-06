@@ -8,17 +8,7 @@ Shared canvas. Project planning. Voice and design agents. Developer API. Windows
 
 </div>
 
-## Product walkthrough
 
-<div align="center">
-
-<video src="docs/media/ArcDraw_Launch.mp4" controls muted playsinline width="860">
- <a href="docs/media/ArcDraw_Launch.mp4">ArcDraw launch video</a> 
-</video>
-
-<sub>The poster is included. Add your final recording at `docs/media/ArcDraw_Launch.mp4` before pushing. See [`docs/media/README.md`](docs/media/README.md).</sub>
-
-</div>
 
 ## Table of contents
 
